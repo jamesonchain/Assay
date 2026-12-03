@@ -9,7 +9,7 @@ import typer
 
 from .audit import execute_audit
 from .config import ConfigError, get_provider, load_provider_configs
-from .groundtruth import evaluate, read_jsonl, write_benchmarks
+from .groundtruth import evaluate, read_jsonl, validate_records, write_benchmarks
 from .models import RequestSettings
 from .prompts import sample_prompts
 from .providers import OpenAICompatibleClient
@@ -117,3 +117,18 @@ def evaluate_dataset(
     write_benchmarks(
         benchmarks, results, dataset_label, dataset_version, date.today().isoformat(), noise_mode
     )
+
+
+@app.command("validate-data")
+def validate_data(path: Path = typer.Argument(..., help="Ground truth JSONL file")) -> None:  # noqa: B008
+    """Validate the documented ground truth JSONL format."""
+    try:
+        records = read_jsonl(path)
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    errors = validate_records(records)
+    if errors:
+        for error in errors:
+            typer.echo(error, err=True)
+        raise typer.Exit(code=1)
+    typer.echo(f"valid: {len(records)} rows")
