@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Assay scoreboard</title>
+<h1>Assay scoreboard</h1><p id="state">Loading…</p>
+<table><thead><tr><th>Provider</th><th>Verdict</th><th>Confidence</th><th>Sample</th></tr></thead><tbody id="rows"></tbody></table>
+<script>
+fetch("scoreboard.json").then(r => r.json()).then(rows => {
+  document.querySelector("#state").textContent = rows.length + " audits";
+  document.querySelector("#rows").innerHTML = rows.map(row => `<tr><td>${row.provider}</td><td>${row.verdict}</td><td>${row.confidence}</td><td>${row.sample_size}</td></tr>`).join("");
+}).catch(() => document.querySelector("#state").textContent = "No scoreboard JSON found.");
+</script>

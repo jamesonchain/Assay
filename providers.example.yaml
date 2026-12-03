@@ -1,0 +1,11 @@
+reference:
+  name: reference
+  base_url: http://127.0.0.1:8001/v1
+  model: reference-model
+  api_key_env: ASSAY_REFERENCE_KEY
+provider:
+  name: provider
+  base_url: http://127.0.0.1:8002/v1
+  model: claimed-model
+  api_key_env: ASSAY_PROVIDER_KEY
+

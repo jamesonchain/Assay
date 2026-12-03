@@ -1,0 +1,10 @@
+name: Bug report
+description: Report a reproducible problem
+body:
+  - type: textarea
+    id: detail
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+
