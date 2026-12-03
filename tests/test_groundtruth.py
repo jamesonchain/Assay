@@ -1,0 +1,27 @@
+from pathlib import Path
+
+from assay.groundtruth import evaluate, read_jsonl, validate_records, write_benchmarks
+
+FIXTURE = Path("data/groundtruth/synthetic_fixture.jsonl")
+
+
+def test_synthetic_groundtruth_detects_changed_setup() -> None:
+    records = read_jsonl(FIXTURE)
+    assert validate_records(records) == []
+    result = evaluate(records, "same-hardware")
+    assert result["4bit"]["detection_rate"] == 1.0
+    assert result["4bit"]["false_positive_rate"] == 0.0
+    assert result["4bit"]["prompts_needed"] == 3.0
+
+
+def test_missing_control_is_inconclusive() -> None:
+    records = [row for row in read_jsonl(FIXTURE) if row["setup_label"] != "control_same_hardware"]
+    result = evaluate(records, "same-hardware")
+    assert result["4bit"]["status"] == "inconclusive"
+    assert result["4bit"]["detection_rate"] is None
+
+
+def test_benchmarks_writer_is_explicit(tmp_path: Path) -> None:
+    path = tmp_path / "BENCHMARKS.md"
+    write_benchmarks(path, {}, "synthetic", "1", "2026-12-04", "same-hardware")
+    assert "No evaluable rows" in path.read_text(encoding="utf-8")

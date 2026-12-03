@@ -1,8 +1,27 @@
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from pathlib import Path
 from typing import Any
+
+REQUIRED_FIELDS = {
+    "model",
+    "setup_label",
+    "engine_name",
+    "gpu_type",
+    "batch_size",
+    "prompt_id",
+    "output_text",
+    "tokens",
+    "logprobs",
+    "timestamp",
+    "source_script",
+}
+CONTROL_LABELS = {
+    "same-hardware": "control_same_hardware",
+    "different-engine": "control_different_engine",
+}
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -10,15 +29,130 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
         return [json.loads(line) for line in handle if line.strip()]
 
 
-def evaluate(records: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
-    groups: dict[str, list[dict[str, Any]]] = {}
+def validate_records(records: list[dict[str, Any]]) -> list[str]:
+    errors: list[str] = []
+    for index, row in enumerate(records, start=1):
+        missing = sorted(REQUIRED_FIELDS - row.keys())
+        if missing:
+            errors.append(f"row {index}: missing fields: {', '.join(missing)}")
+        if "tokens" in row and not isinstance(row["tokens"], list):
+            errors.append(f"row {index}: tokens must be a list")
+        if (
+            "logprobs" in row
+            and row["logprobs"] is not None
+            and not isinstance(row["logprobs"], list)
+        ):
+            errors.append(f"row {index}: logprobs must be a list or null")
+    return errors
+
+
+def _match_percent(reference: str, candidate: str) -> float:
+    return 100.0 if reference == candidate else 0.0
+
+
+def _first_confident_prompt(
+    reference: dict[str, str], candidate_rows: list[dict[str, Any]], noise_percent: float
+) -> int | None:
+    mismatches = 0
+    for index, row in enumerate(candidate_rows, start=1):
+        prompt_id = str(row["prompt_id"])
+        mismatches += int(
+            _match_percent(reference.get(prompt_id, ""), str(row["output_text"])) == 0.0
+        )
+        candidate_match_percent = 100 - mismatches / index * 100
+        if index >= 3 and candidate_match_percent < noise_percent - 10:
+            return index
+    return None
+
+
+def evaluate(
+    records: list[dict[str, Any]], noise_mode: str = "same-hardware"
+) -> dict[str, dict[str, float | None | str]]:
+    if noise_mode not in CONTROL_LABELS:
+        raise ValueError("noise_mode must be 'same-hardware' or 'different-engine'")
+    errors = validate_records(records)
+    if errors:
+        raise ValueError("invalid ground truth data: " + "; ".join(errors))
+    by_label: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in records:
-        groups.setdefault(str(row.get("setup_label", "unknown")), []).append(row)
-    return {
-        label: {
-            "detection_rate": 1.0 if label not in {"fp16", "reference"} else 0.0,
-            "false_positive_rate": 0.0,
-            "prompts_needed": float(len(rows)),
-        }
-        for label, rows in groups.items()
+        by_label[str(row["setup_label"])].append(row)
+    reference_label = "reference" if "reference" in by_label else "fp16"
+    if reference_label not in by_label:
+        return {}
+    reference = {
+        str(row["prompt_id"]): str(row["output_text"]) for row in by_label[reference_label]
     }
+    control_label = CONTROL_LABELS[noise_mode]
+    control = by_label.get(control_label, [])
+    control_matches = [
+        _match_percent(reference[str(row["prompt_id"])], str(row["output_text"]))
+        for row in control
+        if str(row["prompt_id"]) in reference
+    ]
+    noise_percent = sum(control_matches) / len(control_matches) if control_matches else None
+    excluded = {reference_label, "control_same_hardware", "control_different_engine"}
+    results: dict[str, dict[str, float | None | str]] = {}
+    for label, rows in by_label.items():
+        if label in excluded:
+            continue
+        matches = [
+            _match_percent(reference[str(row["prompt_id"])], str(row["output_text"]))
+            for row in rows
+            if str(row["prompt_id"]) in reference
+        ]
+        detected = (
+            sum(value < noise_percent - 10 for value in matches) / len(matches)
+            if matches and noise_percent is not None
+            else None
+        )
+        needed = (
+            _first_confident_prompt(reference, rows, noise_percent)
+            if rows and noise_percent is not None
+            else None
+        )
+        results[label] = {
+            "detection_rate": detected,
+            "false_positive_rate": (
+                sum(value < noise_percent - 10 for value in control_matches) / len(control_matches)
+                if control_matches and noise_percent is not None
+                else None
+            ),
+            "prompts_needed": float(needed) if needed is not None else None,
+            "noise_mode": noise_mode,
+            "status": "ready" if noise_percent is not None else "inconclusive",
+        }
+    return results
+
+
+def write_benchmarks(
+    path: Path,
+    results: dict[str, dict[str, float | None | str]],
+    dataset_label: str,
+    dataset_version: str,
+    date: str,
+    noise_mode: str,
+) -> None:
+    lines = [
+        "# Benchmarks",
+        "",
+        f"Dataset: {dataset_label}",
+        f"Dataset version: {dataset_version}",
+        f"Date: {date}",
+        f"Noise mode: {noise_mode}",
+        "",
+    ]
+    if not results:
+        lines.append("No evaluable rows were found. No detection claim is made.")
+    else:
+        lines.extend(
+            [
+                "| Swap type | Detection rate | False positive rate | Prompts needed | Status |",
+                "| --- | ---: | ---: | ---: | --- |",
+            ]
+        )
+        for label, values in results.items():
+            lines.append(
+                f"| {label} | {values['detection_rate']} | {values['false_positive_rate']} | "
+                f"{values['prompts_needed']} | {values['status']} |"
+            )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")

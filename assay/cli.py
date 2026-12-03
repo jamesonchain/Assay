@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import date
 from pathlib import Path
 
 import typer
 
 from .audit import execute_audit
 from .config import ConfigError, get_provider, load_provider_configs
-from .groundtruth import evaluate, read_jsonl
+from .groundtruth import evaluate, read_jsonl, write_benchmarks
 from .models import RequestSettings
 from .prompts import sample_prompts
 from .providers import OpenAICompatibleClient
@@ -94,13 +95,25 @@ def run_scheduled(
     typer.echo(f"wrote {len(rows)} provider results to {scoreboard}")
 
 
-@app.command()
-def evaluate_dataset(path: str = typer.Argument(..., help="Ground truth JSONL file")) -> None:
+@app.command("evaluate")
+def evaluate_dataset(
+    path: Path = typer.Argument(..., help="Ground truth JSONL file"),  # noqa: B008
+    noise_mode: str = typer.Option("same-hardware", help="same-hardware or different-engine"),
+    dataset_label: str = typer.Option("unspecified"),
+    dataset_version: str = typer.Option("unversioned"),
+    benchmarks: Path = typer.Option(Path("BENCHMARKS.md"), "--benchmarks"),  # noqa: B008
+) -> None:
     """Evaluate a labeled ground truth JSONL file."""
-    results = evaluate(read_jsonl(path))
+    try:
+        results = evaluate(read_jsonl(path), noise_mode)
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
     for label, values in results.items():
         typer.echo(
-            f"{label}\tdetection_rate={values['detection_rate']:.2f} "
-            f"false_positive_rate={values['false_positive_rate']:.2f} "
-            f"prompts_needed={values['prompts_needed']:.0f}"
+            f"{label}\tdetection_rate={values['detection_rate']} "
+            f"false_positive_rate={values['false_positive_rate']} "
+            f"prompts_needed={values['prompts_needed']} status={values['status']}"
         )
+    write_benchmarks(
+        benchmarks, results, dataset_label, dataset_version, date.today().isoformat(), noise_mode
+    )
