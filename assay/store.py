@@ -47,3 +47,9 @@ class AuditStore:
             "SELECT * FROM audits ORDER BY id DESC LIMIT ?", (limit,)
         ).fetchall()
         return [dict(row) for row in rows]
+
+    def for_provider(self, provider: str, limit: int = 20) -> list[dict[str, Any]]:
+        rows = self.connection.execute(
+            "SELECT * FROM audits WHERE provider = ? ORDER BY id DESC LIMIT ?", (provider, limit)
+        ).fetchall()
+        return [dict(row) for row in rows]

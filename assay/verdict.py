@@ -23,7 +23,7 @@ def decide(
         verdict = "inconclusive"
     elif confidence >= 0.8 and effect < -10:
         verdict = "different"
-    elif confidence >= 0.8 and abs(effect) <= 10:
+    elif abs(effect) <= 10 and spread <= 20:
         verdict = "consistent"
     else:
         verdict = "inconclusive"

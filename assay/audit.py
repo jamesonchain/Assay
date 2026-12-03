@@ -4,19 +4,31 @@ import asyncio
 import random
 
 from .compare import aggregate, compare_pair
-from .models import AggregateMetrics, Prompt, RequestSettings, VerdictResult
+from .models import AggregateMetrics, CallRecord, Prompt, RequestSettings, VerdictResult
 from .providers import OpenAICompatibleClient
 from .verdict import decide
 
 
-async def run_audit(
+class AuditExecution:
+    def __init__(
+        self,
+        result: VerdictResult,
+        reference_records: list[CallRecord],
+        provider_records: list[CallRecord],
+    ) -> None:
+        self.result = result
+        self.reference_records = reference_records
+        self.provider_records = provider_records
+
+
+async def execute_audit(
     reference: OpenAICompatibleClient,
     provider: OpenAICompatibleClient,
     prompts: list[Prompt],
     settings: RequestSettings | None = None,
     baseline_runs: int = 3,
     seed: int = 0,
-) -> VerdictResult:
+) -> AuditExecution:
     request_settings = settings or RequestSettings()
     ordered = random.Random(seed).sample(prompts, len(prompts))
     reference_records = await asyncio.gather(
@@ -51,4 +63,16 @@ async def run_audit(
                 ]
             )
         )
-    return decide(observed, baselines)
+    return AuditExecution(decide(observed, baselines), reference_records, provider_records)
+
+
+async def run_audit(
+    reference: OpenAICompatibleClient,
+    provider: OpenAICompatibleClient,
+    prompts: list[Prompt],
+    settings: RequestSettings | None = None,
+    baseline_runs: int = 3,
+    seed: int = 0,
+) -> VerdictResult:
+    execution = await execute_audit(reference, provider, prompts, settings, baseline_runs, seed)
+    return execution.result
