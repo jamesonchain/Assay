@@ -12,7 +12,7 @@ A free test on Qwen2.5 1.5B Instruct used 12 prompts, greedy decoding, and 48 ne
 * The same model with 8 prompts at once gave 100 percent identical outputs.
 * A 4 bit compressed model gave 0 percent identical outputs. The first difference came after 6.8 tokens on average.
 
-This is a recorded result from the test described by the project author. It is not a universal benchmark. It did not cover different GPUs, serving engines, 8 bit or fp8 swaps, or small samples.
+This is a recorded result from the owner's own free Colab run. It is not a universal benchmark. It did not cover different GPUs, serving engines, 8 bit or fp8 swaps, or small samples.
 
 ## Quickstart
 
