@@ -1,0 +1,39 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import request from "supertest";
+import { createApp } from "../src/app.js";
+import type { GatewayConfig, ScoreboardRow } from "../src/types.js";
+import type { ScoreboardSource } from "../src/router.js";
+
+const originalFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = originalFetch; vi.restoreAllMocks(); });
+
+function config(): GatewayConfig { return { providers: [
+  { id: "p0", baseUrl: "https://one.test/v1", models: ["m"], assayProviderId: "p0", priority: 0 },
+  { id: "p1", baseUrl: "https://two.test/v1", models: ["m"], assayProviderId: "p1", priority: 1 },
+], scoreboard: "unused", port: 0, routing: "require-consistent", maxAuditAgeSeconds: 3600, requestTimeoutMs: 500, circuitFailures: 2, circuitCooldownMs: 1000 }; }
+function source(rows: ScoreboardRow[]): ScoreboardSource { return { read: async () => rows }; }
+const good = (provider: string): ScoreboardRow => ({ provider, model: "m", verdict: "consistent", audit_id_hash: `hash-${provider}`, audit_timestamp: new Date().toISOString() });
+
+describe("gateway routing", () => {
+  it("routes to the best consistent provider and adds evidence headers", async () => {
+    globalThis.fetch = vi.fn(async (input) => {
+      expect(String(input)).toBe("https://one.test/v1/chat/completions");
+      return new Response(JSON.stringify({ provider: "first" }), { headers: { "content-type": "application/json" } });
+    });
+    const result = await request(createApp(config(), source([good("p0"), good("p1")]))).post("/v1/chat/completions").send({ model: "m", messages: [] });
+    expect(result.status).toBe(200); expect(result.headers["x-assay-provider"]).toBe("p0"); expect(result.body).toEqual({ provider: "first" });
+  });
+  it("refuses stale and different audits", async () => {
+    globalThis.fetch = vi.fn();
+    const rows = [{ ...good("p0"), verdict: "different" as const }, { ...good("p1"), audit_timestamp: "2020-01-01T00:00:00Z" }];
+    const result = await request(createApp(config(), source(rows))).post("/v1/chat/completions").send({ model: "m", messages: [] });
+    expect(result.status).toBe(503); expect(result.body.error.type).toBe("provider_unavailable"); expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+  it("falls back after an upstream failure and supports streaming", async () => {
+    globalThis.fetch = vi.fn(async (input) => input.toString().startsWith("https://one")
+      ? new Response("bad", { status: 500 })
+      : new Response("data: done\\n\\n", { headers: { "content-type": "text/event-stream" } }));
+    const result = await request(createApp(config(), source([good("p0"), good("p1")]))).post("/v1/chat/completions").send({ model: "m", messages: [], stream: true });
+    expect(result.status).toBe(200); expect(result.headers["x-assay-provider"]).toBe("p1"); expect(result.text).toContain("data: done");
+  });
+});

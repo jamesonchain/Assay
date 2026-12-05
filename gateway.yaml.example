@@ -1,0 +1,16 @@
+scoreboard: scoreboard.json
+port: 8787
+request_timeout_ms: 30000
+circuit_failures: 3
+circuit_cooldown_ms: 30000
+routing:
+  mode: require-consistent
+  max_audit_age_seconds: 86400
+providers:
+  - id: provider-one
+    base_url: https://provider.example/v1
+    api_key_env: PROVIDER_ONE_API_KEY
+    models:
+      - Qwen/Qwen2.5-1.5B-Instruct
+    assay_provider_id: provider-one
+    priority: 10
