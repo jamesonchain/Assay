@@ -29,6 +29,12 @@ The prompt pool is synthetic. It has 200 prompts and can grow without changing t
 
 Real audits need two OpenAI compatible endpoints. Put endpoint URLs and model names in a local providers file. Put keys in environment variables. Do not commit keys.
 
+## Record a real GPU dataset
+
+The repository does not contain a real ground truth dataset. Use the free Colab notebook to create one on a T4. The notebook downloads the JSONL file to your computer. Review it before committing it.
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jamesonchain/assay/blob/main/notebooks/record_groundtruth.ipynb)
+
 ## Solana layers
 
 Layer B publishes an Assay audit result as a Solana Attestation Service record. The Assay operator signs it. Solana records what Assay measured. It does not verify model execution.

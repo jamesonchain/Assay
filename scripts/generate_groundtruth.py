@@ -1,4 +1,4 @@
-"""Optional GPU script. It records real local or Colab outputs and provenance."""
+"""Optional GPU script for recording real local or Colab outputs."""
 
 from __future__ import annotations
 
@@ -7,7 +7,62 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-from assay.prompts import load_prompts
+from assay.prompts import sample_prompts
+
+
+def _load_kwargs(torch: object, setup_label: str) -> dict[str, object]:
+    if setup_label.startswith("4bit"):
+        return {"load_in_4bit": True}
+    if setup_label.startswith("8bit"):
+        return {"load_in_8bit": True}
+    return {"torch_dtype": torch.float16}  # type: ignore[attr-defined]
+
+
+def _record_setup(
+    *,
+    args: argparse.Namespace,
+    torch: object,
+    model_class: object,
+    tokenizer: object,
+    prompts: list[object],
+    handle: object,
+) -> None:
+    model = model_class.from_pretrained(  # type: ignore[attr-defined]
+        args.model, device_map="auto", **_load_kwargs(torch, args.setup_label)
+    )
+    tokenizer.padding_side = "left"  # type: ignore[attr-defined]
+    if tokenizer.pad_token_id is None:  # type: ignore[attr-defined]
+        tokenizer.pad_token = tokenizer.eos_token  # type: ignore[attr-defined]
+    for start in range(0, len(prompts), args.batch_size):
+        batch = prompts[start : start + args.batch_size]
+        rendered = [
+            tokenizer.apply_chat_template(  # type: ignore[attr-defined]
+                prompt.as_messages(), tokenize=False, add_generation_prompt=True
+            )
+            for prompt in batch
+        ]
+        encoded = tokenizer(rendered, return_tensors="pt", padding=True).to(model.device)  # type: ignore[attr-defined]
+        generated = model.generate(  # type: ignore[attr-defined]
+            **encoded, do_sample=False, max_new_tokens=args.max_new_tokens
+        )
+        input_width = encoded["input_ids"].shape[1]
+        for prompt, output_ids in zip(batch, generated[:, input_width:], strict=True):
+            row = {
+                "model": args.model,
+                "setup_label": args.setup_label,
+                "engine_name": "transformers",
+                "gpu_type": str(torch.cuda.get_device_name(0)),  # type: ignore[attr-defined]
+                "batch_size": args.batch_size,
+                "prompt_id": prompt.id,
+                "output_text": tokenizer.decode(output_ids, skip_special_tokens=True),  # type: ignore[attr-defined]
+                "tokens": tokenizer.convert_ids_to_tokens(output_ids.tolist()),  # type: ignore[attr-defined]
+                "logprobs": None,
+                "timestamp": datetime.now(UTC).isoformat(),
+                "source_script": str(Path(__file__).name),
+            }
+            handle.write(json.dumps(row) + "\n")
+    del model
+    torch.cuda.empty_cache()  # type: ignore[attr-defined]
 
 
 def main() -> None:
@@ -15,7 +70,17 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", default="Qwen/Qwen2.5-1.5B-Instruct")
     parser.add_argument("--limit", type=int, default=12)
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--max-new-tokens", type=int, default=48)
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument(
+        "--setup-label",
+        help="Run one setup. Labels beginning with fp16, 4bit, or 8bit select the loader.",
+    )
+    parser.add_argument("--append", action="store_true", help="Append to an existing JSONL file.")
     args = parser.parse_args()
+    if args.limit < 1 or args.batch_size < 1 or args.max_new_tokens < 1:
+        raise SystemExit("limit, batch-size, and max-new-tokens must be positive")
     try:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -23,36 +88,27 @@ def main() -> None:
         raise SystemExit(
             "Install the optional GPU dependencies with pip install -e '.[gpu]'."
         ) from exc
+    if not torch.cuda.is_available():
+        raise SystemExit("A CUDA GPU is required. Select a free Colab T4 runtime.")
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    prompts = sample_prompts(args.limit, args.seed)
+    setups = [args.setup_label] if args.setup_label else ["fp16", "8bit", "4bit"]
+    if not args.append:
+        args.output.open("w", encoding="utf-8").close()
     tokenizer = AutoTokenizer.from_pretrained(args.model)
-    prompts = load_prompts()[: args.limit]
-    for label, kwargs in [
-        ("fp16", {"torch_dtype": torch.float16}),
-        ("8bit", {"load_in_8bit": True}),
-        ("4bit", {"load_in_4bit": True}),
-    ]:
-        model = AutoModelForCausalLM.from_pretrained(args.model, device_map="auto", **kwargs)
-        with args.output.open("a", encoding="utf-8") as handle:
-            for prompt in prompts:
-                encoded = tokenizer.apply_chat_template(
-                    prompt.as_messages(), return_tensors="pt", add_generation_prompt=True
-                ).to(model.device)
-                generated = model.generate(encoded, do_sample=False, max_new_tokens=48)
-                new_tokens = generated[0][encoded.shape[-1] :]
-                row = {
-                    "model": args.model,
-                    "setup_label": label,
-                    "engine_name": "transformers",
-                    "gpu_type": str(torch.cuda.get_device_name(0)),
-                    "batch_size": 1,
-                    "prompt_id": prompt.id,
-                    "output_text": tokenizer.decode(new_tokens, skip_special_tokens=True),
-                    "tokens": tokenizer.convert_ids_to_tokens(new_tokens),
-                    "logprobs": None,
-                    "timestamp": datetime.now(UTC).isoformat(),
-                    "source_script": str(Path(__file__).name),
-                }
-                handle.write(json.dumps(row) + "\n")
-        del model
+    for index, setup_label in enumerate(setups):
+        args.setup_label = setup_label
+        mode = "a" if args.append or index else "w"
+        with args.output.open(mode, encoding="utf-8") as handle:
+            _record_setup(
+                args=args,
+                torch=torch,
+                model_class=AutoModelForCausalLM,
+                tokenizer=tokenizer,
+                prompts=prompts,
+                handle=handle,
+            )
 
 
 if __name__ == "__main__":
