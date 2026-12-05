@@ -6,4 +6,11 @@ __pycache__/
 assay.db
 .env
 *.egg-info/
+*.json.keypair
+keypair.json
+*.keypair
+node_modules/
+dist/
+.env.*
+!.env.example
 
