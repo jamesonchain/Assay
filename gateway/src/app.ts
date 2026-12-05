@@ -1,12 +1,14 @@
 import express, { type Express, type Request, type Response } from "express";
 import type { GatewayConfig, ProviderConfig, ScoreboardRow } from "./types.js";
 import { chooseProvider, fileScoreboard, type ScoreboardSource, CircuitBreaker } from "./router.js";
+import { createPaymentMiddleware } from "./payment.js";
 
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
 export function createApp(config: GatewayConfig, source: ScoreboardSource = fileScoreboard(config.scoreboard)): Express {
   const app = express();
   const breaker = new CircuitBreaker(config.circuitFailures, config.circuitCooldownMs);
+  if (config.payment?.enabled) app.use(createPaymentMiddleware(config.payment));
   app.use(express.json({ limit: "2mb" }));
 
   app.get("/v1/models", (_request, response) => {

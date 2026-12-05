@@ -2,18 +2,27 @@
   "name": "assay-solana-layers",
   "private": true,
   "type": "module",
-  "workspaces": ["attest", "gateway"],
+  "workspaces": [
+    "attest",
+    "gateway"
+  ],
   "scripts": {
     "build": "npm run build --workspaces",
     "check": "npm run check --workspaces",
     "test": "npm run test --workspaces",
-    "devnet:attest": "tsx scripts/devnet_attest_demo.ts"
+    "devnet:attest": "tsx scripts/devnet_attest_demo.ts",
+    "devnet:recipient-ata": "tsx scripts/setup_recipient_ata.ts"
   },
-  "engines": {"node": ">=22"},
+  "engines": {
+    "node": ">=22"
+  },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@solana-program/token": "^0.18.0"
   }
 }

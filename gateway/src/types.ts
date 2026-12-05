@@ -18,6 +18,16 @@ export interface GatewayConfig {
   requestTimeoutMs: number;
   circuitFailures: number;
   circuitCooldownMs: number;
+  payment?: PaymentConfig;
+}
+
+export interface PaymentConfig {
+  enabled: boolean;
+  priceUsd: string;
+  network: string;
+  asset: string;
+  payTo: string;
+  facilitatorUrl: string;
 }
 
 export interface ScoreboardRow {

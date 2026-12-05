@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
-import type { GatewayConfig, ProviderConfig } from "./types.js";
+import type { GatewayConfig, PaymentConfig, ProviderConfig } from "./types.js";
 
 function requiredString(value: unknown, name: string): string {
   if (typeof value !== "string" || value.trim() === "") {
@@ -52,6 +52,24 @@ export function parseConfig(raw: unknown): GatewayConfig {
     if (typeof result !== "number" || !Number.isFinite(result) || result < 0) throw new Error(`${name} must be a non-negative number`);
     return result;
   };
+  const payment = item.payment;
+  let paymentConfig: PaymentConfig | undefined;
+  if (payment !== undefined) {
+    if (!payment || typeof payment !== "object") throw new Error("payment must be a mapping");
+    const value = payment as Record<string, unknown>;
+    const enabled = value.enabled ?? false;
+    if (typeof enabled !== "boolean") throw new Error("payment.enabled must be boolean");
+    if (enabled) {
+      paymentConfig = {
+        enabled,
+        priceUsd: requiredString(value.price_usd, "payment.price_usd"),
+        network: requiredString(value.network, "payment.network"),
+        asset: requiredString(value.asset, "payment.asset"),
+        payTo: requiredString(value.pay_to, "payment.pay_to"),
+        facilitatorUrl: requiredString(value.facilitator_url, "payment.facilitator_url"),
+      };
+    }
+  }
   return {
     providers: item.providers.map(provider),
     scoreboard: requiredString(item.scoreboard, "scoreboard"),
@@ -61,6 +79,7 @@ export function parseConfig(raw: unknown): GatewayConfig {
     requestTimeoutMs: numberValue(item.request_timeout_ms, 30000, "request_timeout_ms"),
     circuitFailures: numberValue(item.circuit_failures, 3, "circuit_failures"),
     circuitCooldownMs: numberValue(item.circuit_cooldown_ms, 30000, "circuit_cooldown_ms"),
+    ...(paymentConfig ? { payment: paymentConfig } : {}),
   };
 }
 
