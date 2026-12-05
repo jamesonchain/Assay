@@ -56,3 +56,35 @@ Mainnet is disabled by default. Do not set `ASSAY_ALLOW_MAINNET=1` unless you ha
 
 Official references: [Solana Attestations](https://solana.com/docs/tools/attestations), [Create Schema](https://solana.com/docs/tools/attestations/instructions/create-schema), and [Create Attestation](https://solana.com/docs/tools/attestations/instructions/create-attestation).
 
+## Start the paid gateway
+
+Copy the example gateway config. Set `pay_to` to the public address of the disposable Devnet wallet. Keep `enabled: false` until the provider routing works.
+
+```sh
+cp gateway.yaml.example gateway.yaml
+export ASSAY_GATEWAY_CONFIG=gateway.yaml
+```
+
+Create the recipient token account with the idempotent setup command. This sends a Devnet transaction and is not run by CI.
+
+```sh
+export ASSAY_GATEWAY_PAY_TO="$(solana address -k "$ASSAY_SOLANA_KEYPAIR")"
+npm run devnet:recipient-ata
+```
+
+Set `payment.enabled` to `true`, set the same public address in `gateway.yaml`, and start the gateway.
+
+```sh
+npm run build
+npm run start --workspace @assay/gateway
+```
+
+In another terminal, set the disposable private key in base58 form and run the paying example.
+
+```sh
+export ASSAY_DISPOSABLE_DEVNET_PRIVATE_KEY=the_external_base58_key
+npx tsx examples/paying_client.ts
+```
+
+The example accepts only the configured Devnet network and USDC mint and has a spending cap. A payment goes to the gateway operator. It does not verify model execution. Read the attestation with `npx assay-attest verify --scoreboard "$ASSAY_SCOREBOARD"`.
+

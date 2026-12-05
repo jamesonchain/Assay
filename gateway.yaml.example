@@ -14,3 +14,10 @@ providers:
       - Qwen/Qwen2.5-1.5B-Instruct
     assay_provider_id: provider-one
     priority: 10
+payment:
+  enabled: false
+  price_usd: "$0.001"
+  network: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1
+  asset: 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
+  pay_to: REPLACE_WITH_DEVNET_WALLET_ADDRESS
+  facilitator_url: https://x402.org/facilitator

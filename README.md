@@ -29,6 +29,24 @@ The prompt pool is synthetic. It has 200 prompts and can grow without changing t
 
 Real audits need two OpenAI compatible endpoints. Put endpoint URLs and model names in a local providers file. Put keys in environment variables. Do not commit keys.
 
+## Solana layers
+
+Layer B publishes an Assay audit result as a Solana Attestation Service record. The Assay operator signs it. Solana records what Assay measured. It does not verify model execution.
+
+Layer C is an OpenAI compatible gateway. It reads the scoreboard and routes to a provider with a `consistent` result by default. It can require an exact x402 payment in Devnet USDC.
+
+```text
+reference and provider
+          |
+        Assay  ->  scoreboard JSON  ->  Solana attestation
+          |                 |
+          +------------> gateway  <--- x402 payment
+                              |
+                         provider response
+```
+
+Routing reduces risk. It does not guarantee which model answered. Payment goes to the gateway operator. Provider payouts are not built. See `docs/DEVNET_GUIDE.md`, `docs/GATEWAY.md`, and `docs/PAYMENTS.md`.
+
 ## Reading a verdict
 
 `consistent` means the observed outputs are consistent with the reference and the measured noise. `different` means the observed difference is larger than the measured noise. `inconclusive` means there is not enough evidence or the baseline is too wide.

@@ -1,8 +1,9 @@
 # Roadmap
 
-These are future layers. They are not built in Layer A.
+These are future layers. They are not built in this repository yet.
 
-* Solana attestations
-* An x402 gateway that routes by score
-* A public provider registry
+* A public provider registry with signed operator records
+* Staking and dispute handling
+* Provider payouts and revenue sharing
+* Multiple independent auditors
 
