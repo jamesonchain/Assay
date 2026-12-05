@@ -1,0 +1,58 @@
+# Devnet guide
+
+This guide covers the Assay attestation demo. It does not claim that the attestation verifies model execution. It records the result measured by the Assay operator.
+
+The demo uses Solana Devnet. It has not been run by this repository's CI. A demo key is disposable and is never production custody.
+
+## Prepare a key
+
+Install the Solana CLI, then create a disposable key outside the repository.
+
+```sh
+solana-keygen new --no-bip39-passphrase --outfile "$HOME/.config/solana/assay-devnet.json"
+solana config set --url devnet
+solana address -k "$HOME/.config/solana/assay-devnet.json"
+solana airdrop 1 "$(solana address -k "$HOME/.config/solana/assay-devnet.json")"
+```
+
+Set the key path and the scoreboard path.
+
+```sh
+export ASSAY_SOLANA_NETWORK=devnet
+export ASSAY_SOLANA_RPC_URL=https://api.devnet.solana.com
+export ASSAY_SOLANA_KEYPAIR="$HOME/.config/solana/assay-devnet.json"
+export ASSAY_SCOREBOARD=scoreboard.json
+```
+
+The scoreboard must contain at least one audit row. It can be produced by `assay run-scheduled`. Old rows without `audit_id_hash` remain usable because the publisher recomputes the hash.
+
+## Create the credential and schema
+
+```sh
+npm install
+npm run build
+export ASSAY_ATTEST_STATE=.assay-attest.json
+npx assay-attest create-credential assay-auditor
+export ASSAY_SAS_CREDENTIAL=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(".assay-attest.json")).credential)')
+npx assay-attest create-schema assay-audit-v1
+export ASSAY_SAS_SCHEMA=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(".assay-attest.json")).schema)')
+```
+
+## Publish and verify
+
+Set the provider id to one row in the scoreboard.
+
+```sh
+export ASSAY_PROVIDER_ID=provider
+export ASSAY_ATTESTATION=$(npx assay-attest publish --scoreboard "$ASSAY_SCOREBOARD")
+npx assay-attest verify --scoreboard "$ASSAY_SCOREBOARD"
+```
+
+The published data is signed by the Assay operator key. It is not a Solana proof that a model ran. It is a public record of an Assay measurement.
+
+## Mainnet warning
+
+Mainnet is disabled by default. Do not set `ASSAY_ALLOW_MAINNET=1` unless you have reviewed the transaction, payer, expiry, and key custody. The demo key setup is not production custody.
+
+Official references: [Solana Attestations](https://solana.com/docs/tools/attestations), [Create Schema](https://solana.com/docs/tools/attestations/instructions/create-schema), and [Create Attestation](https://solana.com/docs/tools/attestations/instructions/create-attestation).
+

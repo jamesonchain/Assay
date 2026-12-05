@@ -6,7 +6,8 @@
   "scripts": {
     "build": "npm run build --workspaces",
     "check": "npm run check --workspaces",
-    "test": "npm run test --workspaces"
+    "test": "npm run test --workspaces",
+    "devnet:attest": "tsx scripts/devnet_attest_demo.ts"
   },
   "engines": {"node": ">=22"},
   "devDependencies": {
