@@ -13,9 +13,17 @@ dependencies = [
   "PyYAML>=6.0,<7",
 ]
 
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["assay*"]
+exclude = ["tests*"]
+
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "pytest-asyncio>=0.23,<1", "ruff>=0.8,<1"]
-gpu = ["transformers>=4.45", "torch>=2.4", "bitsandbytes>=0.44"]
+gpu = ["transformers>=4.45", "accelerate>=0.34", "torch>=2.4", "bitsandbytes>=0.44"]
 
 [project.scripts]
 assay = "assay.cli:app"

@@ -1,0 +1,39 @@
+from types import SimpleNamespace
+
+from scripts.generate_groundtruth import _load_kwargs
+
+
+class FakeBitsAndBytesConfig:
+    def __init__(self, **values: object) -> None:
+        self.values = values
+
+
+def test_load_kwargs_uses_quantization_config_for_4bit() -> None:
+    torch = SimpleNamespace(float16="float16")
+
+    result = _load_kwargs(torch, "4bit", FakeBitsAndBytesConfig)
+
+    config = result["quantization_config"]
+    assert isinstance(config, FakeBitsAndBytesConfig)
+    assert config.values == {
+        "load_in_4bit": True,
+        "bnb_4bit_compute_dtype": "float16",
+        "bnb_4bit_quant_type": "nf4",
+    }
+
+
+def test_load_kwargs_uses_dtype_for_fp16_without_quantization() -> None:
+    torch = SimpleNamespace(float16="float16")
+
+    result = _load_kwargs(torch, "fp16")
+
+    assert result == {"dtype": "float16"}
+    assert "quantization_config" not in result
+
+
+def test_load_kwargs_uses_quantization_config_for_8bit() -> None:
+    result = _load_kwargs(SimpleNamespace(float16="float16"), "8bit", FakeBitsAndBytesConfig)
+
+    config = result["quantization_config"]
+    assert isinstance(config, FakeBitsAndBytesConfig)
+    assert config.values == {"load_in_8bit": True}

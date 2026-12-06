@@ -10,12 +10,32 @@ from pathlib import Path
 from assay.prompts import sample_prompts
 
 
-def _load_kwargs(torch: object, setup_label: str) -> dict[str, object]:
+def _load_kwargs(
+    torch: object, setup_label: str, bitsandbytes_config_cls: object | None = None
+) -> dict[str, object]:
     if setup_label.startswith("4bit"):
-        return {"load_in_4bit": True}
+        if bitsandbytes_config_cls is None:
+            from transformers import BitsAndBytesConfig
+
+            bitsandbytes_config_cls = BitsAndBytesConfig
+        return {
+            "quantization_config": bitsandbytes_config_cls(  # type: ignore[operator]
+                load_in_4bit=True,
+                bnb_4bit_compute_dtype=torch.float16,  # type: ignore[attr-defined]
+                bnb_4bit_quant_type="nf4",
+            )
+        }
     if setup_label.startswith("8bit"):
-        return {"load_in_8bit": True}
-    return {"torch_dtype": torch.float16}  # type: ignore[attr-defined]
+        if bitsandbytes_config_cls is None:
+            from transformers import BitsAndBytesConfig
+
+            bitsandbytes_config_cls = BitsAndBytesConfig
+        return {
+            "quantization_config": bitsandbytes_config_cls(  # type: ignore[operator]
+                load_in_8bit=True,
+            )
+        }
+    return {"dtype": torch.float16}  # type: ignore[attr-defined]
 
 
 def _record_setup(
