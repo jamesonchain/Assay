@@ -1,6 +1,12 @@
 # Benchmarks
 
-No real ground truth dataset has been committed yet. The optional GPU scripts create labeled rows with provenance. Benchmark numbers must be generated from those recorded rows and must not be invented.
+Dataset: real-colab
+Dataset version: 1
+Date: 2026-12-07
+Noise mode: same-hardware
 
-Use `assay evaluate path/to/records.jsonl --dataset-label real-colab --dataset-version 1` after recording data. Use `--noise-mode different-engine` for a control made by another serving engine. A missing control makes the result inconclusive.
-
+| Swap type | Detection rate | False positive rate | Prompts needed | Status |
+| --- | ---: | ---: | ---: | --- |
+| 4bit | None | None | None | inconclusive |
+| fp16-repeat-1 | None | None | None | inconclusive |
+| fp16-repeat-batch-8 | None | None | None | inconclusive |
