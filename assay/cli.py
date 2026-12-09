@@ -99,8 +99,8 @@ def run_scheduled(
 def evaluate_dataset(
     path: Path = typer.Argument(..., help="Ground truth JSONL file"),  # noqa: B008
     noise_mode: str = typer.Option("same-hardware", help="same-hardware or different-engine"),
-    noise_control: tuple[str, ...] = typer.Option(
-        (), "--noise-control", help="Setup label to use as a noise control. Repeat this option."
+    noise_control: list[str] = typer.Option(  # noqa: B008
+        [], "--noise-control", help="Setup label to use as a noise control. Repeat this option."
     ),
     dataset_label: str = typer.Option("unspecified"),
     dataset_version: str = typer.Option("unversioned"),
@@ -108,7 +108,7 @@ def evaluate_dataset(
 ) -> None:
     """Evaluate a labeled ground truth JSONL file."""
     try:
-        results = evaluate(read_jsonl(path), noise_mode, list(noise_control) or None)
+        results = evaluate(read_jsonl(path), noise_mode, noise_control or None)
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     for label, values in results.items():

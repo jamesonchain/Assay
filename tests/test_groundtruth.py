@@ -1,5 +1,8 @@
 from pathlib import Path
 
+from typer.testing import CliRunner
+
+from assay.cli import app
 from assay.groundtruth import evaluate, read_jsonl, validate_records, write_benchmarks
 
 FIXTURE = Path("data/groundtruth/synthetic_fixture.jsonl")
@@ -49,6 +52,27 @@ def test_each_control_has_its_own_false_positive_row() -> None:
     assert control["row_type"] == "control"
     assert control["detection_rate"] is None
     assert control["false_positive_rate"] == 0.0
+
+
+def test_evaluate_cli_accepts_repeated_noise_controls(tmp_path: Path) -> None:
+    output = tmp_path / "BENCHMARKS.md"
+    result = CliRunner().invoke(
+        app,
+        [
+            "evaluate",
+            str(FIXTURE),
+            "--noise-control",
+            "control_same_hardware",
+            "--noise-control",
+            "control_different_engine",
+            "--benchmarks",
+            str(output),
+        ],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert "control_same_hardware" in result.stdout
+    assert "control_different_engine" in result.stdout
 
 
 def test_benchmarks_writer_is_explicit(tmp_path: Path) -> None:
