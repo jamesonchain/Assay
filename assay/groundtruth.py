@@ -66,7 +66,9 @@ def _first_confident_prompt(
 
 
 def evaluate(
-    records: list[dict[str, Any]], noise_mode: str = "same-hardware"
+    records: list[dict[str, Any]],
+    noise_mode: str = "same-hardware",
+    noise_controls: list[str] | None = None,
 ) -> dict[str, dict[str, float | None | str]]:
     if noise_mode not in CONTROL_LABELS:
         raise ValueError("noise_mode must be 'same-hardware' or 'different-engine'")
@@ -82,15 +84,16 @@ def evaluate(
     reference = {
         str(row["prompt_id"]): str(row["output_text"]) for row in by_label[reference_label]
     }
-    control_label = CONTROL_LABELS[noise_mode]
-    control = by_label.get(control_label, [])
+    control_labels = noise_controls if noise_controls is not None else [CONTROL_LABELS[noise_mode]]
+    control_rows = [row for label in control_labels for row in by_label.get(label, [])]
     control_matches = [
         _match_percent(reference[str(row["prompt_id"])], str(row["output_text"]))
-        for row in control
+        for row in control_rows
         if str(row["prompt_id"]) in reference
     ]
     noise_percent = sum(control_matches) / len(control_matches) if control_matches else None
     excluded = {reference_label, "control_same_hardware", "control_different_engine"}
+    excluded.update(control_labels)
     results: dict[str, dict[str, float | None | str]] = {}
     for label, rows in by_label.items():
         if label in excluded:

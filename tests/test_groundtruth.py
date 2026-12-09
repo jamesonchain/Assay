@@ -21,6 +21,26 @@ def test_missing_control_is_inconclusive() -> None:
     assert result["4bit"]["detection_rate"] is None
 
 
+def test_named_controls_make_colab_style_records_ready() -> None:
+    records = read_jsonl(FIXTURE)
+    records = [
+        {**row, "setup_label": "repeat-run"}
+        if row["setup_label"] == "control_same_hardware"
+        else row
+        for row in records
+    ]
+    result = evaluate(records, "same-hardware", ["repeat-run"])
+
+    assert result["4bit"]["status"] == "ready"
+
+
+def test_missing_named_control_is_inconclusive() -> None:
+    records = read_jsonl(FIXTURE)
+    result = evaluate(records, "same-hardware", ["fp16-repeat-1"])
+
+    assert result["4bit"]["status"] == "inconclusive"
+
+
 def test_benchmarks_writer_is_explicit(tmp_path: Path) -> None:
     path = tmp_path / "BENCHMARKS.md"
     write_benchmarks(path, {}, "synthetic", "1", "2026-12-04", "same-hardware")
