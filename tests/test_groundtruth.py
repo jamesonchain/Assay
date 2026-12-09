@@ -54,6 +54,19 @@ def test_each_control_has_its_own_false_positive_row() -> None:
     assert control["false_positive_rate"] == 0.0
 
 
+def test_controls_are_reported_as_same_or_cross_engine() -> None:
+    records = read_jsonl(FIXTURE)
+    result = evaluate(
+        records,
+        "same-hardware",
+        ["control_same_hardware", "control_different_engine"],
+    )
+
+    assert result["control_same_hardware"]["control_kind"] == "same-engine"
+    assert result["control_different_engine"]["control_kind"] == "cross-engine"
+    assert result["4bit"]["control_kind"] == "not-applicable"
+
+
 def test_evaluate_cli_accepts_repeated_noise_controls(tmp_path: Path) -> None:
     output = tmp_path / "BENCHMARKS.md"
     result = CliRunner().invoke(

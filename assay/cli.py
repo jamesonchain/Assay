@@ -113,7 +113,8 @@ def evaluate_dataset(
         raise typer.BadParameter(str(exc)) from exc
     for label, values in results.items():
         typer.echo(
-            f"{values['row_type']}\t{label}\tdetection_rate={values['detection_rate']} "
+            f"{values['row_type']}\t{label}\tcontrol_kind={values['control_kind']} "
+            f"detection_rate={values['detection_rate']} "
             f"false_positive_rate={values['false_positive_rate']} "
             f"prompts_needed={values['prompts_needed']} status={values['status']}"
         )

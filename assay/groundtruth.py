@@ -84,6 +84,7 @@ def evaluate(
     reference = {
         str(row["prompt_id"]): str(row["output_text"]) for row in by_label[reference_label]
     }
+    reference_engines = {str(row["engine_name"]) for row in by_label[reference_label]}
     control_labels = noise_controls if noise_controls is not None else [CONTROL_LABELS[noise_mode]]
     control_rows = [row for label in control_labels for row in by_label.get(label, [])]
     control_matches = [
@@ -96,6 +97,13 @@ def evaluate(
     excluded.update(control_labels)
     results: dict[str, dict[str, float | None | str]] = {}
     for label in control_labels:
+        control_engines = {str(row["engine_name"]) for row in by_label.get(label, [])}
+        if not control_engines:
+            control_kind = "unknown"
+        elif control_engines <= reference_engines:
+            control_kind = "same-engine"
+        else:
+            control_kind = "cross-engine"
         matches = [
             _match_percent(reference[str(row["prompt_id"])], str(row["output_text"]))
             for row in by_label.get(label, [])
@@ -113,6 +121,7 @@ def evaluate(
             "noise_mode": noise_mode,
             "status": "ready" if noise_percent is not None else "inconclusive",
             "row_type": "control",
+            "control_kind": control_kind,
         }
     for label, rows in by_label.items():
         if label in excluded:
@@ -143,6 +152,7 @@ def evaluate(
             "noise_mode": noise_mode,
             "status": "ready" if noise_percent is not None else "inconclusive",
             "row_type": "swap",
+            "control_kind": "not-applicable",
         }
     return results
 
@@ -169,15 +179,16 @@ def write_benchmarks(
     else:
         lines.extend(
             [
-                "| Type | Setup label | Detection rate | False positive rate | "
+                "| Type | Setup label | Control kind | Detection rate | False positive rate | "
                 "Prompts needed | Status |",
-                "| --- | --- | ---: | ---: | ---: | --- |",
+                "| --- | --- | --- | ---: | ---: | ---: | --- |",
             ]
         )
         for label, values in results.items():
             lines.append(
-                f"| {values['row_type']} | {label} | {values['detection_rate']} | "
-                f"{values['false_positive_rate']} | {values['prompts_needed']} | "
+                f"| {values['row_type']} | {label} | {values['control_kind']} | "
+                f"{values['detection_rate']} | {values['false_positive_rate']} | "
+                f"{values['prompts_needed']} | "
                 f"{values['status']} |"
             )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
