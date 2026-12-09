@@ -41,6 +41,16 @@ def test_missing_named_control_is_inconclusive() -> None:
     assert result["4bit"]["status"] == "inconclusive"
 
 
+def test_each_control_has_its_own_false_positive_row() -> None:
+    records = read_jsonl(FIXTURE)
+    result = evaluate(records, "same-hardware", ["control_same_hardware"])
+
+    control = result["control_same_hardware"]
+    assert control["row_type"] == "control"
+    assert control["detection_rate"] is None
+    assert control["false_positive_rate"] == 0.0
+
+
 def test_benchmarks_writer_is_explicit(tmp_path: Path) -> None:
     path = tmp_path / "BENCHMARKS.md"
     write_benchmarks(path, {}, "synthetic", "1", "2026-12-04", "same-hardware")

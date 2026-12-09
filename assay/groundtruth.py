@@ -95,6 +95,25 @@ def evaluate(
     excluded = {reference_label, "control_same_hardware", "control_different_engine"}
     excluded.update(control_labels)
     results: dict[str, dict[str, float | None | str]] = {}
+    for label in control_labels:
+        matches = [
+            _match_percent(reference[str(row["prompt_id"])], str(row["output_text"]))
+            for row in by_label.get(label, [])
+            if str(row["prompt_id"]) in reference
+        ]
+        false_positive_rate = (
+            sum(value < noise_percent - 10 for value in matches) / len(matches)
+            if matches and noise_percent is not None
+            else None
+        )
+        results[label] = {
+            "detection_rate": None,
+            "false_positive_rate": false_positive_rate,
+            "prompts_needed": None,
+            "noise_mode": noise_mode,
+            "status": "ready" if noise_percent is not None else "inconclusive",
+            "row_type": "control",
+        }
     for label, rows in by_label.items():
         if label in excluded:
             continue
@@ -123,6 +142,7 @@ def evaluate(
             "prompts_needed": float(needed) if needed is not None else None,
             "noise_mode": noise_mode,
             "status": "ready" if noise_percent is not None else "inconclusive",
+            "row_type": "swap",
         }
     return results
 
@@ -149,13 +169,15 @@ def write_benchmarks(
     else:
         lines.extend(
             [
-                "| Swap type | Detection rate | False positive rate | Prompts needed | Status |",
-                "| --- | ---: | ---: | ---: | --- |",
+                "| Type | Setup label | Detection rate | False positive rate | "
+                "Prompts needed | Status |",
+                "| --- | --- | ---: | ---: | ---: | --- |",
             ]
         )
         for label, values in results.items():
             lines.append(
-                f"| {label} | {values['detection_rate']} | {values['false_positive_rate']} | "
-                f"{values['prompts_needed']} | {values['status']} |"
+                f"| {values['row_type']} | {label} | {values['detection_rate']} | "
+                f"{values['false_positive_rate']} | {values['prompts_needed']} | "
+                f"{values['status']} |"
             )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
