@@ -9,6 +9,7 @@ import typer
 
 from .audit import execute_audit
 from .config import ConfigError, get_provider, load_provider_configs
+from .demo import run_demo
 from .groundtruth import evaluate, read_jsonl, validate_records, write_benchmarks
 from .models import RequestSettings
 from .prompts import sample_prompts
@@ -17,6 +18,18 @@ from .scoreboard import write_scoreboard
 from .store import AuditStore
 
 app = typer.Typer(no_args_is_help=True)
+
+
+@app.command()
+def demo(
+    path: Path = typer.Option(Path("data/groundtruth/qwen-colab.jsonl"), "--data"),  # noqa: B008
+    pause: bool = typer.Option(False, "--pause", help="Pause between sections for recording."),
+) -> None:
+    """Show a local ground truth comparison without network access."""
+    try:
+        run_demo(path, typer.get_text_stream("stdout"), pause)
+    except (OSError, ValueError, StopIteration) as exc:
+        raise typer.BadParameter(str(exc)) from exc
 
 
 @app.command()
