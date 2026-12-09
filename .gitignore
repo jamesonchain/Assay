@@ -9,6 +9,8 @@ assay.db
 *.json.keypair
 keypair.json
 *.keypair
+*.pem
+.assay-attest.json
 node_modules/
 dist/
 .env.*
