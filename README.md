@@ -4,15 +4,13 @@ Assay is an open source audit engine for AI inference providers. It sends the sa
 
 Assay does not prove that a provider is cheating. A difference can come from hardware, an inference engine, quantization, batching, or normal randomness.
 
-## Observed result
+## Recorded benchmark
 
-In the owner's Colab run, a test of Qwen2.5 1.5B Instruct used 12 prompts, greedy decoding, and 48 new tokens.
+The committed `real-colab` benchmark covers Qwen2.5 1.5B Instruct on one Tesla T4 with the Transformers engine and 40 prompts. It uses `fp16-repeat-1` and `fp16-repeat-batch-8` as same-hardware noise controls.
 
-* The same model and setup produced 100 percent identical outputs in a repeat run.
-* The same model with 8 prompts in one batch produced 100 percent identical outputs.
-* A 4 bit compressed model produced 0 percent identical outputs. The first difference appeared after 6.8 tokens on average.
+The 4 bit setup has a detection rate of 1.0, a false positive rate of 0.0375, and reached a confident result after 3 prompts. The two controls have false positive rates of 0.0 and 0.075. These values are recorded in `BENCHMARKS.md`.
 
-These are results from that run, not a universal benchmark. The test did not cover different GPUs, serving engines, 8 bit or fp8 swaps, or small samples.
+This is one run, not a universal benchmark. It does not cover different GPUs, serving engines, 8 bit or fp8 swaps, or small samples.
 
 ## Quickstart
 
