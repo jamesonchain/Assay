@@ -2,7 +2,7 @@
 
 This guide covers the Assay attestation demo. It does not claim that the attestation verifies model execution. It records the result measured by the Assay operator.
 
-The demo uses Solana Devnet. It has not been run by this repository's CI. A demo key is disposable and is never production custody.
+The demo uses Solana Devnet. It has not been run by this repository's CI. A demo key is disposable and is never production custody. The attestation and payment commands are optional. They need a funded Devnet key, a scoreboard, and network access.
 
 ## Prepare a key
 
@@ -32,9 +32,9 @@ The scoreboard must contain at least one audit row. It can be produced by `assay
 npm install
 npm run build
 export ASSAY_ATTEST_STATE=.assay-attest.json
-npx assay-attest create-credential assay-auditor
+node attest/dist/src/cli.js create-credential assay-auditor
 export ASSAY_SAS_CREDENTIAL=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(".assay-attest.json")).credential)')
-npx assay-attest create-schema assay-audit-v1
+node attest/dist/src/cli.js create-schema assay-audit-v1
 export ASSAY_SAS_SCHEMA=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(".assay-attest.json")).schema)')
 ```
 
@@ -44,8 +44,8 @@ Set the provider id to one row in the scoreboard.
 
 ```sh
 export ASSAY_PROVIDER_ID=provider
-export ASSAY_ATTESTATION=$(npx assay-attest publish --scoreboard "$ASSAY_SCOREBOARD")
-npx assay-attest verify --scoreboard "$ASSAY_SCOREBOARD"
+export ASSAY_ATTESTATION=$(node attest/dist/src/cli.js publish --scoreboard "$ASSAY_SCOREBOARD")
+node attest/dist/src/cli.js verify --scoreboard "$ASSAY_SCOREBOARD"
 ```
 
 The published data is signed by the Assay operator key. It is not a Solana proof that a model ran. It is a public record of an Assay measurement.

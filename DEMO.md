@@ -2,9 +2,10 @@
 
 This demo uses local providers. Devnet is used only when you choose to run the optional transaction steps. It has not been run by CI.
 
-First run Layer A and create a scoreboard.
+First run Layer A and create a scoreboard. This optional live-provider step needs two OpenAI compatible endpoints. Create the private config from the example and fill in real endpoint details before running it.
 
 ```sh
+cp providers.example.yaml providers.yaml
 pip install -e '.[dev]'
 assay run-scheduled --config providers.yaml --scoreboard scoreboard.json
 ```
