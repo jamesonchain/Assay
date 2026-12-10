@@ -396,13 +396,17 @@ def evaluate_files(
     skipped: list[str] = []
     exclusions = exclusions or {}
     kept_records: list[dict[str, Any]] = []
+    reported_exclusions: set[tuple[str, str]] = set()
     for row in records:
         source_file = str(row.get("_source_file", "<memory>"))
         label = str(row["setup_label"])
         if (source_file, label) in exclusions:
-            skipped.append(
-                f"excluded: source {source_file}, setup {label}: {exclusions[(source_file, label)]}"
-            )
+            exclusion_key = (source_file, label)
+            if exclusion_key not in reported_exclusions:
+                skipped.append(
+                    f"excluded: source {source_file}, setup {label}: {exclusions[exclusion_key]}"
+                )
+                reported_exclusions.add(exclusion_key)
         else:
             kept_records.append(row)
 

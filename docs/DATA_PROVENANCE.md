@@ -15,6 +15,7 @@ This table lists every dataset and fixture currently in the repository. Numbers 
 | `data/groundtruth/qwen-colab.jsonl` | recorded | Recorded output from the Colab Transformers run. The file contains 40 rows each for `fp16`, `4bit`, `fp16-repeat-1`, and `fp16-repeat-batch-8`, and records Tesla T4 as the GPU. |
 | `data/groundtruth/qwen-extra-colab.jsonl` | recorded, superseded | Recorded extra run. It is superseded by `qwen-extra-colab-v2.jsonl` because the old vLLM rows were assigned sequential IDs instead of the seeded prompt IDs. It is not used for current benchmark claims. |
 | `data/groundtruth/qwen-extra-colab-v2.jsonl` | recorded | Recorded extra run with the seeded prompt IDs preserved. It contains the Qwen cross engine control, Qwen 8bit rows, and TinyLlama fp16, 4bit, repeat, and batch size controls. |
+| `data/groundtruth/tinyllama-4bit-colab-v3.jsonl` | recorded | Corrected TinyLlama 4bit run. It contains 40 rows with `quantization_verified` set to `4bit`. These rows are not covered by the exclusion for the v2 source file. |
 | `data/groundtruth/EXCLUSIONS.json` | hand written exclusion list | Excludes the TinyLlama 4bit setup because all 40 outputs are identical to the TinyLlama fp16 setup. This is an evaluation exclusion, not a data edit. |
 | `notebooks/record_groundtruth_extra.ipynb` | recorder, not a dataset | Optional Colab notebook that creates `qwen-extra-colab-v2.jsonl`. It does not edit an existing ground truth file. |
 | `README.md` benchmark summary | recorded | A summary of the committed `real-colab` benchmark in `BENCHMARKS.md`. It reports the same model, GPU, engine, setup labels, rates, and prompt count. |
@@ -28,7 +29,7 @@ The old `qwen-extra-colab.jsonl` vLLM rows use `p001` through `p040`. A read onl
 
 The old file compared only 13 prompt IDs and produced a provisional value of 0.77. That value is kept here only to explain why the file was superseded. It is not a benchmark result and is not used in any claim. The matched 40 prompt rerun in `qwen-extra-colab-v2.jsonl` produced 0.075 for the cross engine control. The cause of the difference is not established.
 
-The `tinyllama-4bit` rows in `qwen-extra-colab-v2.jsonl` are invalid for quantization evaluation. All 40 outputs are identical to the full precision `tinyllama-fp16` rows. This is evidence that the run did not show a quantized difference. The cause is not established. The rows remain in the data file and are reported as excluded by the evaluator.
+The `tinyllama-4bit` rows in `qwen-extra-colab-v2.jsonl` are invalid for quantization evaluation. All 40 outputs are identical to the full precision `tinyllama-fp16` rows. This is evidence that the run did not show a quantized difference. The cause is not established. The rows remain in the data file and are reported as excluded by the evaluator. The exclusion is scoped to `qwen-extra-colab-v2.jsonl`; the verified rows in `tinyllama-4bit-colab-v3.jsonl` are evaluated.
 
 ## What commit 0fbfcf1 contains
 

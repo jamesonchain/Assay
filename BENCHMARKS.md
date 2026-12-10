@@ -1,11 +1,11 @@
 # Benchmarks
 
 Dataset: real-colab
-Dataset version: 3
+Dataset version: 4
 Date: 2026-12-10
 Noise mode: same-hardware
-Input files: data/groundtruth/qwen-colab.jsonl, data/groundtruth/qwen-extra-colab-v2.jsonl
-Rows: 380
+Input files: data/groundtruth/qwen-colab.jsonl, data/groundtruth/qwen-extra-colab-v2.jsonl, data/groundtruth/tinyllama-4bit-colab-v3.jsonl
+Rows: 420
 
 | Type | Model | Setup label | Control type | Detection rate | False positive rate | Prompts needed | Status |
 | --- | --- | --- | --- | ---: | ---: | ---: | --- |
@@ -14,11 +14,12 @@ Rows: 380
 | control | Qwen/Qwen2.5-1.5B-Instruct | control-cross-engine-vllm | cross engine vLLM | None | 0.075 | None | ready |
 | control | Qwen/Qwen2.5-1.5B-Instruct | fp16-repeat-1 | same engine | None | 0.0 | None | ready |
 | control | Qwen/Qwen2.5-1.5B-Instruct | fp16-repeat-batch-8 | batch size | None | 0.075 | None | ready |
+| swap | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | tinyllama-4bit | not applicable | 0.925 | 0.0125 | 3.0 | ready |
 | control | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | tinyllama-fp16-repeat-1 | same engine | None | 0.0 | None | ready |
 | control | TinyLlama/TinyLlama-1.1B-Chat-v1.0 | tinyllama-fp16-repeat-batch-8 | batch size | None | 0.025 | None | ready |
 
 ## Skipped rows
-* excluded: model TinyLlama/TinyLlama-1.1B-Chat-v1.0, setup tinyllama-4bit: 40 of 40 outputs are identical to tinyllama-fp16. The run is treated as unverified quantization and is excluded from evaluation.
+* excluded: source qwen-extra-colab-v2.jsonl, setup tinyllama-4bit: 40 of 40 outputs are identical to tinyllama-fp16. The run is treated as unverified quantization and is excluded from evaluation.
 
 The file `data/groundtruth/qwen-extra-colab.jsonl` is superseded by `data/groundtruth/qwen-extra-colab-v2.jsonl` and is not used here.
 
