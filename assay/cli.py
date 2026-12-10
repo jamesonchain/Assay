@@ -9,7 +9,7 @@ import typer
 
 from .audit import execute_audit
 from .config import ConfigError, get_provider, load_provider_configs
-from .demo import run_demo
+from .demo import DEFAULT_DATA_FILES, run_demo
 from .groundtruth import (
     data_warnings,
     evaluate_files,
@@ -30,12 +30,14 @@ app = typer.Typer(no_args_is_help=True)
 
 @app.command()
 def demo(
-    path: Path = typer.Option(Path("data/groundtruth/qwen-colab.jsonl"), "--data"),  # noqa: B008
+    paths: list[Path] = typer.Option(  # noqa: B008
+        [], "--data", help="Ground truth JSONL file. Repeat this option."
+    ),
     pause: bool = typer.Option(False, "--pause", help="Pause between sections for recording."),
 ) -> None:
     """Show a local ground truth comparison without network access."""
     try:
-        run_demo(path, typer.get_text_stream("stdout"), pause)
+        run_demo(paths or DEFAULT_DATA_FILES, typer.get_text_stream("stdout"), pause)
     except (OSError, ValueError, StopIteration) as exc:
         raise typer.BadParameter(str(exc)) from exc
 
