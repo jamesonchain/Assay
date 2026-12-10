@@ -12,24 +12,38 @@ from assay.models import Prompt, ProviderConfig, RequestSettings
 from assay.providers import OpenAICompatibleClient
 
 
+def _load_prompt_entries(path: Path) -> list[tuple[str, str]]:
+    entries: list[tuple[str, str]] = []
+    for index, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        value = line.strip()
+        if not value:
+            continue
+        try:
+            payload = json.loads(value)
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict) and "id" in payload and "text" in payload:
+            entries.append((str(payload["id"]), str(payload["text"])))
+        elif "\t" in value:
+            prompt_id, text = value.split("\t", 1)
+            entries.append((prompt_id, text))
+        else:
+            entries.append((f"p{index:03d}", value))
+    return entries
+
+
 async def record(args: argparse.Namespace) -> None:
-    texts = list(args.prompt or [])
+    entries = [(f"p{index:03d}", text) for index, text in enumerate(args.prompt or [], start=1)]
     if args.prompt_file:
-        texts.extend(
-            line.strip()
-            for line in args.prompt_file.read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        )
-    if not texts:
+        entries.extend(_load_prompt_entries(args.prompt_file))
+    if not entries:
         raise SystemExit("provide at least one --prompt or --prompt-file")
     config = ProviderConfig(name="server", base_url=args.base_url, model=args.model)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     async with OpenAICompatibleClient(config) as client:
         with args.output.open("a", encoding="utf-8") as handle:
-            for index, text in enumerate(texts[: args.limit], start=1):
-                prompt = Prompt(
-                    id=f"p{index:03d}", category="recorded", text=text, source="recorded"
-                )
+            for prompt_id, text in entries[: args.limit]:
+                prompt = Prompt(id=prompt_id, category="recorded", text=text, source="recorded")
                 record = await client.complete(prompt, RequestSettings())
                 row = {
                     "model": args.model,

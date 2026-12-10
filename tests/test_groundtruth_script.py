@@ -1,6 +1,9 @@
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 from scripts.generate_groundtruth import _load_kwargs
+from scripts.generate_groundtruth_vllm import _load_prompt_entries
 
 
 class FakeBitsAndBytesConfig:
@@ -37,3 +40,15 @@ def test_load_kwargs_uses_quantization_config_for_8bit() -> None:
     config = result["quantization_config"]
     assert isinstance(config, FakeBitsAndBytesConfig)
     assert config.values == {"load_in_8bit": True}
+
+
+def test_vllm_prompt_file_preserves_prompt_ids(tmp_path: Path) -> None:
+    path = tmp_path / "prompts.jsonl"
+    path.write_text(
+        json.dumps({"id": "p083", "text": "first"})
+        + "\n"
+        + json.dumps({"id": "p039", "text": "second"})
+        + "\n"
+    )
+
+    assert _load_prompt_entries(path) == [("p083", "first"), ("p039", "second")]

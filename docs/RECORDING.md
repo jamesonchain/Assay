@@ -34,28 +34,28 @@ Put the file in `data/`, run `assay validate-data` and `assay evaluate` with dat
 
 ## Extra cross-engine and model path
 
-The extra notebook records a separate file named `qwen-extra-colab.jsonl`. It does not edit `qwen-colab.jsonl`.
+The extra notebook records a separate file named `qwen-extra-colab-v2.jsonl`. It does not edit or overwrite `qwen-colab.jsonl` or the older `qwen-extra-colab.jsonl` file.
 
 [![Open extra recording notebook in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jamesonchain/assay/blob/main/notebooks/record_groundtruth_extra.ipynb)
 
 1. Open the extra notebook with the button above and choose a free T4 GPU runtime.
 2. Run the cells from top to bottom. The first cell installs Transformers, Accelerate, bitsandbytes, and vLLM. No paid key is needed.
-3. The notebook samples the same 40 prompt texts with seed 7. The vLLM run uses Qwen/Qwen2.5-1.5B-Instruct, greedy decoding, and 48 tokens. It is labeled `control-cross-engine-vllm` with engine `vllm`.
+3. The notebook samples the same 40 prompt IDs with seed 7. The vLLM run uses Qwen/Qwen2.5-1.5B-Instruct, greedy decoding, and 48 tokens. It is labeled `control-cross-engine-vllm` with engine `vllm`. The prompt file preserves the IDs from the seeded sample.
 4. The notebook then records a 20 prompt 8 bit Transformers run for Qwen/Qwen2.5-1.5B-Instruct. It uses the first 20 prompts from the same seeded set so the run is shorter.
-5. It records fp16 and 4bit Transformers runs for TinyLlama/TinyLlama-1.1B-Chat-v1.0. This is an open model and does not need a gated login.
+5. It records fp16, 4bit, fp16 repeat, and fp16 batch size 8 Transformers runs for TinyLlama/TinyLlama-1.1B-Chat-v1.0. This is an open model and does not need a gated login.
 6. The output is validated, summarized, and downloaded. Review the GPU, engine, model, setup labels, timestamps, and row counts.
-7. If the run completed on a real GPU, put the downloaded file in `data/groundtruth/` as `qwen-extra-colab.jsonl`. Do not edit the existing Qwen file or invent rows.
-8. Run `assay validate-data data/groundtruth/qwen-extra-colab.jsonl`.
+7. If the run completed on a real GPU, put the downloaded file in `data/groundtruth/` as `qwen-extra-colab-v2.jsonl`. Do not edit the existing Qwen file, the older extra file, or invent rows.
+8. Run `assay validate-data data/groundtruth/qwen-extra-colab-v2.jsonl`.
 
 9. Evaluate both recorded files together. The evaluator groups rows by model. It uses each model's fp16 Transformers rows as its reference. It matches only equal model names and equal prompt IDs. It prints every skipped row and the reason when a prompt ID has no matching reference.
 
 ```sh
 assay evaluate \
   data/groundtruth/qwen-colab.jsonl \
-  data/groundtruth/qwen-extra-colab.jsonl \
+  data/groundtruth/qwen-extra-colab-v2.jsonl \
   --dataset-label real-colab \
   --dataset-version 2 \
   --noise-mode same-hardware
 ```
 
-The table includes the model, setup, control type, sample size, detection rate, false positive rate, prompts needed, and status. The vLLM row is reported as a cross engine control. The repeat batch run is reported as a batch size control. A model without a matching noise control is marked inconclusive. Do not edit recorded rows to make prompt IDs match.
+The table includes the model, setup, control type, sample size, detection rate, false positive rate, prompts needed, and status. The vLLM row is reported as a cross engine control. The repeat batch runs are reported as batch size controls. A model without a matching noise control is marked inconclusive. Do not edit recorded rows to make prompt IDs match.
