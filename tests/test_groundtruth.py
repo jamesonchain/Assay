@@ -158,3 +158,55 @@ def test_evaluate_cli_never_silently_skips_missing_reference(tmp_path: Path) -> 
 
     assert result.exit_code == 0
     assert "skipped: no fp16 reference for model synthetic/model" in result.stdout
+
+
+def test_tinyllama_style_labels_are_classified_as_synthetic_controls() -> None:
+    rows = read_jsonl(FIXTURE)
+    renamed = []
+    for row in rows:
+        label = row["setup_label"]
+        if label == "reference":
+            renamed.append({**row, "model": "synthetic/TinyLlama", "setup_label": "tinyllama-fp16"})
+        elif label == "control_same_hardware":
+            renamed.append(
+                {**row, "model": "synthetic/TinyLlama", "setup_label": "tinyllama-fp16-repeat-1"}
+            )
+        elif label == "control_different_engine":
+            renamed.append(
+                {
+                    **row,
+                    "model": "synthetic/TinyLlama",
+                    "setup_label": "tinyllama-fp16-repeat-batch-8",
+                    "batch_size": 8,
+                }
+            )
+        elif label == "4bit":
+            renamed.append({**row, "model": "synthetic/TinyLlama", "setup_label": "tinyllama-4bit"})
+        else:
+            renamed.append({**row, "model": "synthetic/TinyLlama"})
+    cross_engine = [
+        {
+            **row,
+            "setup_label": "tinyllama-cross-engine-vllm",
+            "engine_name": "vllm",
+        }
+        for row in renamed
+        if row["setup_label"] == "tinyllama-fp16-repeat-batch-8"
+    ]
+
+    results, skipped = evaluate_files(renamed + cross_engine)
+
+    assert skipped == []
+    assert results["synthetic/TinyLlama:tinyllama-4bit"]["status"] == "ready"
+    assert results["synthetic/TinyLlama:control:tinyllama-fp16-repeat-1"]["control_type"] == (
+        "same engine"
+    )
+    assert (
+        results["synthetic/TinyLlama:control:tinyllama-fp16-repeat-batch-8"]["control_type"]
+        == "batch size"
+    )
+    assert (
+        results["synthetic/TinyLlama:control:tinyllama-cross-engine-vllm"]["control_type"]
+        == "cross engine vLLM"
+    )
+    assert "synthetic/TinyLlama:tinyllama-fp16-repeat-1" not in results

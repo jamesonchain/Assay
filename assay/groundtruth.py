@@ -162,10 +162,10 @@ def _reference_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
         row
         for row in rows
-        if str(row["setup_label"]) == "reference"
-        or (
-            str(row["engine_name"]) == "transformers"
-            and (str(row["setup_label"]) == "fp16" or str(row["setup_label"]).endswith("-fp16"))
+        if (
+            str(row["setup_label"]) == "reference"
+            or str(row["setup_label"]) == "fp16"
+            or str(row["setup_label"]).endswith("-fp16")
         )
     ]
 
@@ -175,10 +175,18 @@ def _control_kind(
 ) -> str:
     label = str(row["setup_label"])
     engine = str(row["engine_name"])
+    lowered = label.lower()
+    if "repeat-batch" in lowered:
+        return "batch size"
+    if "cross-engine" in lowered or label == "control_different_engine":
+        display_engine = "vLLM" if engine.lower() == "vllm" else engine
+        return f"cross engine {display_engine}"
+    if "repeat" in lowered or label == "control_same_hardware":
+        return "same engine"
     if engine not in reference_engines:
         display_engine = "vLLM" if engine.lower() == "vllm" else engine
         return f"cross engine {display_engine}"
-    if "batch" in label or int(row["batch_size"]) not in reference_batch_sizes:
+    if int(row["batch_size"]) not in reference_batch_sizes:
         return "batch size"
     return "same engine"
 
@@ -186,12 +194,16 @@ def _control_kind(
 def _is_control(row: dict[str, Any], reference_engines: set[str]) -> bool:
     label = str(row["setup_label"]).lower()
     return (
-        label in {"control_same_hardware", "control_different_engine"}
-        or label.startswith("fp16-repeat")
-        or "control" in label
-        or str(row["engine_name"]) not in reference_engines
-        and "fp16" in label
+        "repeat-batch" in label
+        or "repeat" in label
+        or "cross-engine" in label
+        or label in {"control_same_hardware", "control_different_engine"}
     )
+
+
+def _is_swap(row: dict[str, Any]) -> bool:
+    label = str(row["setup_label"]).lower()
+    return "4bit" in label or "8bit" in label
 
 
 def _evaluate_model(
@@ -211,9 +223,20 @@ def _evaluate_model(
     if noise_controls is not None:
         controls = [row for row in controls if str(row["setup_label"]) in noise_controls]
     elif noise_mode == "different-engine":
-        controls = [row for row in controls if str(row["engine_name"]) not in reference_engines]
+        controls = [
+            row
+            for row in controls
+            if _control_kind(row, reference_engines, reference_batch_sizes).startswith(
+                "cross engine"
+            )
+        ]
     else:
-        controls = [row for row in controls if str(row["engine_name"]) in reference_engines]
+        controls = [
+            row
+            for row in controls
+            if _control_kind(row, reference_engines, reference_batch_sizes)
+            in {"same engine", "batch size"}
+        ]
 
     control_matches = [
         _match_percent(reference[str(row["prompt_id"])], str(row["output_text"]))
@@ -238,6 +261,11 @@ def _evaluate_model(
                     f"model {model}, setup {label}: prompt {row['prompt_id']} "
                     f"has no matching fp16 reference for model {model}"
                 )
+            continue
+        if not _is_swap(row):
+            skipped.append(
+                f"model {model}, setup {label}: setup label is not a reference, control, or swap"
+            )
             continue
         candidate_rows = [candidate for candidate in rows if str(candidate["setup_label"]) == label]
         matches = [
