@@ -176,13 +176,27 @@ def test_excluded_setup_is_reported_and_skipped() -> None:
     ]
     results, skipped = evaluate_files(
         rows,
-        exclusions={("synthetic/TinyLlama", "tinyllama-4bit"): "synthetic exclusion reason"},
+        exclusions={("synthetic_fixture.jsonl", "tinyllama-4bit"): "synthetic exclusion reason"},
     )
 
     assert not any(value["setup_label"] == "tinyllama-4bit" for value in results.values())
     assert (
-        "excluded: model synthetic/TinyLlama, setup tinyllama-4bit: synthetic exclusion reason"
-        in skipped
+        "excluded: source synthetic_fixture.jsonl, setup tinyllama-4bit: synthetic exclusion reason"
+    ) in skipped
+
+
+def test_same_setup_from_two_files_reports_synthetic_collision(tmp_path: Path) -> None:
+    rows = read_jsonl(FIXTURE)
+    first = tmp_path / "first.jsonl"
+    second = tmp_path / "second.jsonl"
+    first.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+    second.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
+
+    records = read_jsonl(first) + read_jsonl(second)
+    _results, skipped = evaluate_files(records)
+
+    assert any(
+        "collision: model synthetic/model, setup 4bit, prompt p001" in item for item in skipped
     )
 
 

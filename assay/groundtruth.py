@@ -27,7 +27,10 @@ Result = dict[str, float | int | None | str]
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
     with path.open(encoding="utf-8") as handle:
-        return [json.loads(line) for line in handle if line.strip()]
+        rows = [json.loads(line) for line in handle if line.strip()]
+    for row in rows:
+        row["_source_file"] = path.name
+    return rows
 
 
 def validate_records(records: list[dict[str, Any]]) -> list[str]:
@@ -52,9 +55,9 @@ def data_warnings(records: list[dict[str, Any]]) -> list[str]:
     for row in records:
         label = str(row.get("setup_label", "")).lower()
         if ("4bit" in label or "8bit" in label) and "quantization_verified" not in row:
-            counts[str(row.get("setup_label"))] += 1
+            counts[f"{row.get('_source_file', '<memory>')}:{row.get('setup_label')}"] += 1
     return [
-        f"setup {label}: {count} rows have no quantization_verified field"
+        f"{label}: {count} old unverified rows have no quantization_verified field"
         for label, count in sorted(counts.items())
     ]
 
@@ -66,7 +69,7 @@ def load_exclusions(
         return {}
     payload = json.loads(path.read_text(encoding="utf-8"))
     return {
-        (str(item["model"]), str(item["setup_label"])): str(item["reason"])
+        (str(item["source_file"]), str(item["setup_label"])): str(item["reason"])
         for item in payload.get("setups", [])
     }
 
@@ -390,17 +393,39 @@ def evaluate_files(
     errors = validate_records(records)
     if errors:
         raise ValueError("invalid ground truth data: " + "; ".join(errors))
-    by_model: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for row in records:
-        by_model[str(row["model"])].append(row)
-    results: dict[str, Result] = {}
     skipped: list[str] = []
     exclusions = exclusions or {}
+    kept_records: list[dict[str, Any]] = []
+    for row in records:
+        source_file = str(row.get("_source_file", "<memory>"))
+        label = str(row["setup_label"])
+        if (source_file, label) in exclusions:
+            skipped.append(
+                f"excluded: source {source_file}, setup {label}: {exclusions[(source_file, label)]}"
+            )
+        else:
+            kept_records.append(row)
+
+    collision_groups: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    for row in kept_records:
+        key = (str(row["model"]), str(row["setup_label"]), str(row["prompt_id"]))
+        collision_groups[key].add(str(row.get("_source_file", "<memory>")))
+    collision_keys = {key for key, sources in collision_groups.items() if len(sources) > 1}
+    for model, label, prompt_id in sorted(collision_keys):
+        sources = sorted(collision_groups[(model, label, prompt_id)])
+        skipped.append(
+            f"collision: model {model}, setup {label}, prompt {prompt_id} "
+            f"appears in source files {', '.join(sources)}"
+        )
+
+    by_model: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in kept_records:
+        key = (str(row["model"]), str(row["setup_label"]), str(row["prompt_id"]))
+        if key not in collision_keys:
+            by_model[str(row["model"])].append(row)
+
+    results: dict[str, Result] = {}
     for model, rows in sorted(by_model.items()):
-        excluded_rows = [row for row in rows if (model, str(row["setup_label"])) in exclusions]
-        for label in sorted({str(row["setup_label"]) for row in excluded_rows}):
-            skipped.append(f"excluded: model {model}, setup {label}: {exclusions[(model, label)]}")
-        rows = [row for row in rows if (model, str(row["setup_label"])) not in exclusions]
         model_results, model_skipped = _evaluate_model(model, rows, noise_mode, noise_controls)
         results.update({f"{model}:{key}": value for key, value in model_results.items()})
         skipped.extend(model_skipped)
