@@ -47,6 +47,30 @@ def validate_records(records: list[dict[str, Any]]) -> list[str]:
     return errors
 
 
+def data_warnings(records: list[dict[str, Any]]) -> list[str]:
+    counts: dict[str, int] = defaultdict(int)
+    for row in records:
+        label = str(row.get("setup_label", "")).lower()
+        if ("4bit" in label or "8bit" in label) and "quantization_verified" not in row:
+            counts[str(row.get("setup_label"))] += 1
+    return [
+        f"setup {label}: {count} rows have no quantization_verified field"
+        for label, count in sorted(counts.items())
+    ]
+
+
+def load_exclusions(
+    path: Path = Path("data/groundtruth/EXCLUSIONS.json"),
+) -> dict[tuple[str, str], str]:
+    if not path.exists():
+        return {}
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        (str(item["model"]), str(item["setup_label"])): str(item["reason"])
+        for item in payload.get("setups", [])
+    }
+
+
 def _match_percent(reference: str, candidate: str) -> float:
     return 100.0 if reference == candidate else 0.0
 
@@ -359,6 +383,7 @@ def evaluate_files(
     records: list[dict[str, Any]],
     noise_mode: str = "same-hardware",
     noise_controls: list[str] | None = None,
+    exclusions: dict[tuple[str, str], str] | None = None,
 ) -> tuple[dict[str, Result], list[str]]:
     if noise_mode not in CONTROL_LABELS:
         raise ValueError("noise_mode must be 'same-hardware' or 'different-engine'")
@@ -370,7 +395,12 @@ def evaluate_files(
         by_model[str(row["model"])].append(row)
     results: dict[str, Result] = {}
     skipped: list[str] = []
+    exclusions = exclusions or {}
     for model, rows in sorted(by_model.items()):
+        excluded_rows = [row for row in rows if (model, str(row["setup_label"])) in exclusions]
+        for label in sorted({str(row["setup_label"]) for row in excluded_rows}):
+            skipped.append(f"excluded: model {model}, setup {label}: {exclusions[(model, label)]}")
+        rows = [row for row in rows if (model, str(row["setup_label"])) not in exclusions]
         model_results, model_skipped = _evaluate_model(model, rows, noise_mode, noise_controls)
         results.update({f"{model}:{key}": value for key, value in model_results.items()})
         skipped.extend(model_skipped)

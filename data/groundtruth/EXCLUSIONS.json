@@ -1,0 +1,9 @@
+{
+  "setups": [
+    {
+      "model": "TinyLlama/TinyLlama-1.1B-Chat-v1.0",
+      "setup_label": "tinyllama-4bit",
+      "reason": "40 of 40 outputs are identical to tinyllama-fp16. The run is treated as unverified quantization and is excluded from evaluation."
+    }
+  ]
+}

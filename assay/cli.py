@@ -10,7 +10,14 @@ import typer
 from .audit import execute_audit
 from .config import ConfigError, get_provider, load_provider_configs
 from .demo import run_demo
-from .groundtruth import evaluate_files, read_jsonl, validate_records, write_benchmarks
+from .groundtruth import (
+    data_warnings,
+    evaluate_files,
+    load_exclusions,
+    read_jsonl,
+    validate_records,
+    write_benchmarks,
+)
 from .models import RequestSettings
 from .prompts import sample_prompts
 from .providers import OpenAICompatibleClient
@@ -123,13 +130,20 @@ def evaluate_dataset(
     """Evaluate one or more labeled ground truth JSONL files by model."""
     try:
         records = [row for path in paths for row in read_jsonl(path)]
-        results, skipped = evaluate_files(records, noise_mode, noise_control or None)
+        results, skipped = evaluate_files(
+            records,
+            noise_mode,
+            noise_control or None,
+            load_exclusions(),
+        )
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     typer.echo(
         "Model | Setup | Control type | Detection rate | False positive rate | "
         "Prompts needed | Sample size | Status"
     )
+    for warning in data_warnings(records):
+        typer.echo(f"warning: {warning}")
     for _key, values in results.items():
         typer.echo(
             f"{values['model']} | {values['setup_label']} | {values['control_type']} | "
@@ -142,7 +156,8 @@ def evaluate_dataset(
                 f"{values['status_reason']}"
             )
     for reason in skipped:
-        typer.echo(f"skipped: {reason}")
+        prefix = "warning" if reason.startswith("warning:") else "skipped"
+        typer.echo(f"{prefix}: {reason.removeprefix('warning: ').removeprefix('excluded: ')}")
     if not results and not skipped:
         typer.echo("skipped: no rows were found in the input files")
     write_benchmarks(
@@ -166,6 +181,8 @@ def validate_data(path: Path = typer.Argument(..., help="Ground truth JSONL file
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
     errors = validate_records(records)
+    for warning in data_warnings(records):
+        typer.echo(f"warning: {warning}")
     if errors:
         for error in errors:
             typer.echo(error, err=True)

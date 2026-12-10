@@ -5,6 +5,7 @@ from typer.testing import CliRunner
 
 from assay.cli import app
 from assay.groundtruth import (
+    data_warnings,
     evaluate,
     evaluate_files,
     read_jsonl,
@@ -160,6 +161,29 @@ def test_evaluate_cli_never_silently_skips_missing_reference(tmp_path: Path) -> 
 
     assert result.exit_code == 0
     assert "skipped: no fp16 reference for model synthetic/model" in result.stdout
+
+
+def test_quantization_warning_is_synthetic() -> None:
+    rows = read_jsonl(FIXTURE)
+    rows[0]["setup_label"] = "synthetic-4bit"
+    assert "quantization_verified field" in data_warnings(rows)[0]
+
+
+def test_excluded_setup_is_reported_and_skipped() -> None:
+    rows = read_jsonl(FIXTURE)
+    rows = [
+        {**row, "model": "synthetic/TinyLlama", "setup_label": "tinyllama-4bit"} for row in rows
+    ]
+    results, skipped = evaluate_files(
+        rows,
+        exclusions={("synthetic/TinyLlama", "tinyllama-4bit"): "synthetic exclusion reason"},
+    )
+
+    assert not any(value["setup_label"] == "tinyllama-4bit" for value in results.values())
+    assert (
+        "excluded: model synthetic/TinyLlama, setup tinyllama-4bit: synthetic exclusion reason"
+        in skipped
+    )
 
 
 def test_tinyllama_style_labels_are_classified_as_synthetic_controls() -> None:

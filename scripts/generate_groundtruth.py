@@ -10,10 +10,23 @@ from pathlib import Path
 from assay.prompts import sample_prompts
 
 
+def _quantization_from_label(setup_label: str) -> str:
+    label = setup_label.lower()
+    if "4bit" in label:
+        return "4bit"
+    if "8bit" in label:
+        return "8bit"
+    return "none"
+
+
 def _load_kwargs(
-    torch: object, setup_label: str, bitsandbytes_config_cls: object | None = None
+    torch: object,
+    setup_label: str,
+    bitsandbytes_config_cls: object | None = None,
+    quantization: str | None = None,
 ) -> dict[str, object]:
-    if setup_label.startswith("4bit"):
+    selected = quantization or _quantization_from_label(setup_label)
+    if selected == "4bit":
         if bitsandbytes_config_cls is None:
             from transformers import BitsAndBytesConfig
 
@@ -25,7 +38,7 @@ def _load_kwargs(
                 bnb_4bit_quant_type="nf4",
             )
         }
-    if setup_label.startswith("8bit"):
+    if selected == "8bit":
         if bitsandbytes_config_cls is None:
             from transformers import BitsAndBytesConfig
 
@@ -35,21 +48,49 @@ def _load_kwargs(
                 load_in_8bit=True,
             )
         }
+    if selected != "none":
+        raise ValueError("quantization must be none, 4bit, or 8bit")
     return {"dtype": torch.float16}  # type: ignore[attr-defined]
+
+
+def _verified_quantization(model: object, requested: str) -> str:
+    if requested == "none":
+        return "none"
+    modules = getattr(model, "modules", lambda: [])()
+    names = [f"{type(module).__module__}.{type(module).__name__}".lower() for module in modules]
+    marker = "4bit" if requested == "4bit" else "8bit"
+    if any("bitsandbytes" in name and marker in name for name in names):
+        return requested
+    raise RuntimeError(
+        f"requested {requested} quantization for {getattr(model, 'name_or_path', 'model')}, "
+        "but no matching bitsandbytes quantized linear layer was found"
+    )
+
+
+def _load_model(
+    args: argparse.Namespace,
+    torch: object,
+    model_class: object,
+    requested_quantization: str,
+) -> tuple[object, str]:
+    model = model_class.from_pretrained(  # type: ignore[attr-defined]
+        args.model,
+        device_map="auto",
+        **_load_kwargs(torch, args.setup_label, quantization=requested_quantization),
+    )
+    return model, _verified_quantization(model, requested_quantization)
 
 
 def _record_setup(
     *,
     args: argparse.Namespace,
     torch: object,
-    model_class: object,
+    model: object,
     tokenizer: object,
     prompts: list[object],
     handle: object,
-) -> None:
-    model = model_class.from_pretrained(  # type: ignore[attr-defined]
-        args.model, device_map="auto", **_load_kwargs(torch, args.setup_label)
-    )
+    verified_quantization: str,
+) -> str:
     tokenizer.padding_side = "left"  # type: ignore[attr-defined]
     if tokenizer.pad_token_id is None:  # type: ignore[attr-defined]
         tokenizer.pad_token = tokenizer.eos_token  # type: ignore[attr-defined]
@@ -79,10 +120,12 @@ def _record_setup(
                 "logprobs": None,
                 "timestamp": datetime.now(UTC).isoformat(),
                 "source_script": str(Path(__file__).name),
+                "quantization_verified": verified_quantization,
             }
             handle.write(json.dumps(row) + "\n")
     del model
     torch.cuda.empty_cache()  # type: ignore[attr-defined]
+    return verified_quantization
 
 
 def main() -> None:
@@ -93,6 +136,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--max-new-tokens", type=int, default=48)
     parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--quantization", choices=["none", "4bit", "8bit"])
     parser.add_argument(
         "--setup-label",
         help="Run one setup. Labels beginning with fp16, 4bit, or 8bit select the loader.",
@@ -114,20 +158,23 @@ def main() -> None:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     prompts = sample_prompts(args.limit, args.seed)
     setups = [args.setup_label] if args.setup_label else ["fp16", "8bit", "4bit"]
-    if not args.append:
-        args.output.open("w", encoding="utf-8").close()
     tokenizer = AutoTokenizer.from_pretrained(args.model)
     for index, setup_label in enumerate(setups):
         args.setup_label = setup_label
+        requested_quantization = args.quantization or _quantization_from_label(setup_label)
         mode = "a" if args.append or index else "w"
+        model, verified_quantization = _load_model(
+            args, torch, AutoModelForCausalLM, requested_quantization
+        )
         with args.output.open(mode, encoding="utf-8") as handle:
             _record_setup(
                 args=args,
                 torch=torch,
-                model_class=AutoModelForCausalLM,
+                model=model,
                 tokenizer=tokenizer,
                 prompts=prompts,
                 handle=handle,
+                verified_quantization=verified_quantization,
             )
 
 

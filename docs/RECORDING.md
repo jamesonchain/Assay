@@ -65,3 +65,9 @@ The table includes the model, setup, control type, sample size, detection rate, 
 Open the [teacher forced notebook](https://colab.research.google.com/github/jamesonchain/assay/blob/main/notebooks/verify_teacher_forced.ipynb) in a free T4 runtime. It loads Qwen/Qwen2.5-1.5B-Instruct in fp16. For each recorded output, it feeds the prompt and that output back to the reference model in one forward pass. It reports token agreement, average reference log probability, spread, sample size, and skipped rows.
 
 The result is a measurement of the recorded runs. It does not prove model identity. It depends on the reference model, tokenizer, prompt formatting, and output text. Do not present a result as real until the notebook has run on the recorded files and the JSON file has been reviewed.
+
+## Corrected TinyLlama 4bit recording
+
+The old TinyLlama 4bit rows are excluded because all 40 outputs match TinyLlama fp16. Open the [corrected recording notebook](https://colab.research.google.com/github/jamesonchain/assay/blob/main/notebooks/record_tinyllama_4bit_fix.ipynb) on a free T4. It writes `tinyllama-4bit-colab-v3.jsonl`, uses the 40 prompts selected with seed 7, and passes `--quantization 4bit` to the fixed recorder. The recorder checks for a bitsandbytes 4bit layer before writing rows.
+
+The notebook removes only its new output path before recording. It never removes or edits a file under the repository ground truth directory.

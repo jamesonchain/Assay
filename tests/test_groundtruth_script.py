@@ -2,7 +2,13 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from scripts.generate_groundtruth import _load_kwargs
+import pytest
+
+from scripts.generate_groundtruth import (
+    _load_kwargs,
+    _quantization_from_label,
+    _verified_quantization,
+)
 from scripts.generate_groundtruth_vllm import _load_prompt_entries
 
 
@@ -25,6 +31,14 @@ def test_load_kwargs_uses_quantization_config_for_4bit() -> None:
     }
 
 
+def test_label_containing_4bit_selects_quantization() -> None:
+    assert _quantization_from_label("tinyllama-4bit") == "4bit"
+    result = _load_kwargs(
+        SimpleNamespace(float16="float16"), "tinyllama-4bit", FakeBitsAndBytesConfig
+    )
+    assert result["quantization_config"].values["load_in_4bit"] is True
+
+
 def test_load_kwargs_uses_dtype_for_fp16_without_quantization() -> None:
     torch = SimpleNamespace(float16="float16")
 
@@ -40,6 +54,25 @@ def test_load_kwargs_uses_quantization_config_for_8bit() -> None:
     config = result["quantization_config"]
     assert isinstance(config, FakeBitsAndBytesConfig)
     assert config.values == {"load_in_8bit": True}
+
+
+class FakeQuantizedModel:
+    name_or_path = "synthetic/model"
+
+    def modules(self) -> object:
+        class Linear4bit:
+            __module__ = "bitsandbytes.nn"
+
+        yield Linear4bit()
+
+
+def test_failed_quantization_verification_stops() -> None:
+    with pytest.raises(RuntimeError, match="no matching bitsandbytes"):
+        _verified_quantization(object(), "4bit")
+
+
+def test_successful_quantization_verification_is_synthetic() -> None:
+    assert _verified_quantization(FakeQuantizedModel(), "4bit") == "4bit"
 
 
 def test_vllm_prompt_file_preserves_prompt_ids(tmp_path: Path) -> None:

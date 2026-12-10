@@ -57,6 +57,7 @@ async def record(args: argparse.Namespace) -> None:
                     "logprobs": record.logprobs,
                     "timestamp": datetime.now(UTC).isoformat(),
                     "source_script": str(Path(__file__).name),
+                    "quantization_verified": "none",
                 }
                 handle.write(json.dumps(row) + "\n")
 

@@ -15,6 +15,7 @@ This table lists every dataset and fixture currently in the repository. Numbers 
 | `data/groundtruth/qwen-colab.jsonl` | recorded | Recorded output from the Colab Transformers run. The file contains 40 rows each for `fp16`, `4bit`, `fp16-repeat-1`, and `fp16-repeat-batch-8`, and records Tesla T4 as the GPU. |
 | `data/groundtruth/qwen-extra-colab.jsonl` | recorded, superseded | Recorded extra run. It is superseded by `qwen-extra-colab-v2.jsonl` because the old vLLM rows were assigned sequential IDs instead of the seeded prompt IDs. It is not used for current benchmark claims. |
 | `data/groundtruth/qwen-extra-colab-v2.jsonl` | recorded | Recorded extra run with the seeded prompt IDs preserved. It contains the Qwen cross engine control, Qwen 8bit rows, and TinyLlama fp16, 4bit, repeat, and batch size controls. |
+| `data/groundtruth/EXCLUSIONS.json` | hand written exclusion list | Excludes the TinyLlama 4bit setup because all 40 outputs are identical to the TinyLlama fp16 setup. This is an evaluation exclusion, not a data edit. |
 | `notebooks/record_groundtruth_extra.ipynb` | recorder, not a dataset | Optional Colab notebook that creates `qwen-extra-colab-v2.jsonl`. It does not edit an existing ground truth file. |
 | `README.md` benchmark summary | recorded | A summary of the committed `real-colab` benchmark in `BENCHMARKS.md`. It reports the same model, GPU, engine, setup labels, rates, and prompt count. |
 | `BENCHMARKS.md` | recorded result | Generated from `data/groundtruth/qwen-colab.jsonl` with the two repeat labels named as same-hardware controls. |
@@ -26,6 +27,8 @@ This table lists every dataset and fixture currently in the repository. Numbers 
 The old `qwen-extra-colab.jsonl` vLLM rows use `p001` through `p040`. A read only check of the old notebook and recorder found that the prompt file contained text only, so `generate_groundtruth_vllm.py` created those IDs in sequence. The seeded sample used by the Transformers run has different IDs. The old file does not store the prompt text, so this check cannot establish whether any prompt text changed. It establishes that the IDs were not preserved.
 
 The old file compared only 13 prompt IDs and produced a provisional value of 0.77. That value is kept here only to explain why the file was superseded. It is not a benchmark result and is not used in any claim. The matched 40 prompt rerun in `qwen-extra-colab-v2.jsonl` produced 0.075 for the cross engine control. The cause of the difference is not established.
+
+The `tinyllama-4bit` rows in `qwen-extra-colab-v2.jsonl` are invalid for quantization evaluation. All 40 outputs are identical to the full precision `tinyllama-fp16` rows. This is evidence that the run did not show a quantized difference. The cause is not established. The rows remain in the data file and are reported as excluded by the evaluator.
 
 ## What commit 0fbfcf1 contains
 
