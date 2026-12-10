@@ -394,4 +394,21 @@ def write_benchmarks(
     if skipped:
         lines.extend(["", "## Skipped rows"])
         lines.extend(f"* {reason}" for reason in skipped)
+    lines.extend(
+        [
+            "",
+            "## Teacher forced verification",
+            "",
+            "No teacher forced result is included in this file. When produced, its values come "
+            "only from the recorded output rows and a reference model run. The result measures "
+            "agreement with the reference argmax and the reference log probability of the "
+            "recorded tokens. It does not prove model identity, serving intent, or that the "
+            "reference model is correct.",
+            "",
+            "Limits include tokenizer differences, prompt formatting, output truncation, model "
+            "version changes, and the trust placed in the reference model. A teacher forced "
+            "score is not a universal threshold. It must be read with the recorded setup, "
+            "noise controls, and skipped rows.",
+        ]
+    )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")

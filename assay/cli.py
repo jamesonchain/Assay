@@ -16,6 +16,7 @@ from .prompts import sample_prompts
 from .providers import OpenAICompatibleClient
 from .scoreboard import write_scoreboard
 from .store import AuditStore
+from .verify import verify_files
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -170,3 +171,32 @@ def validate_data(path: Path = typer.Argument(..., help="Ground truth JSONL file
             typer.echo(error, err=True)
         raise typer.Exit(code=1)
     typer.echo(f"valid: {len(records)} rows")
+
+
+@app.command("verify")
+def verify_command(
+    paths: list[Path] = typer.Argument(..., help="One or more ground truth JSONL files"),  # noqa: B008
+    model: str = typer.Option("Qwen/Qwen2.5-1.5B-Instruct", "--model", help="Reference model name"),
+    prompt_pool: Path | None = typer.Option(None, "--prompt-pool"),  # noqa: B008
+    output: Path = typer.Option(Path("teacher-forced.json"), "--output"),  # noqa: B008
+) -> None:
+    """Verify recorded outputs with teacher forced reference scoring."""
+    try:
+        results, skipped = verify_files(paths, model, prompt_pool)
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(
+        "Setup | Agreement mean | Agreement spread | Logprob mean | Logprob spread | Sample size"
+    )
+    for setup, values in results.items():
+        typer.echo(
+            f"{setup} | {values['agreement_mean']} | {values['agreement_spread']} | "
+            f"{values['logprob_mean']} | {values['logprob_spread']} | {values['sample_size']}"
+        )
+    for reason in skipped:
+        typer.echo(f"skipped: {reason}")
+    output.write_text(
+        json.dumps({"model": model, "setups": results, "skipped": skipped}, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    typer.echo(f"wrote {output}")

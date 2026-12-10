@@ -59,3 +59,9 @@ assay evaluate \
 ```
 
 The table includes the model, setup, control type, sample size, detection rate, false positive rate, prompts needed, and status. The vLLM row is reported as a cross engine control. The repeat batch runs are reported as batch size controls. A model without a matching noise control is marked inconclusive. Do not edit recorded rows to make prompt IDs match.
+
+## Teacher forced verification
+
+Open the [teacher forced notebook](https://colab.research.google.com/github/jamesonchain/assay/blob/main/notebooks/verify_teacher_forced.ipynb) in a free T4 runtime. It loads Qwen/Qwen2.5-1.5B-Instruct in fp16. For each recorded output, it feeds the prompt and that output back to the reference model in one forward pass. It reports token agreement, average reference log probability, spread, sample size, and skipped rows.
+
+The result is a measurement of the recorded runs. It does not prove model identity. It depends on the reference model, tokenizer, prompt formatting, and output text. Do not present a result as real until the notebook has run on the recorded files and the JSON file has been reviewed.

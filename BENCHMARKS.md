@@ -44,3 +44,9 @@ Rows: 300
 * model Qwen/Qwen2.5-1.5B-Instruct, setup control-cross-engine-vllm: prompt p037 has no matching fp16 reference for model Qwen/Qwen2.5-1.5B-Instruct
 * model Qwen/Qwen2.5-1.5B-Instruct, setup control-cross-engine-vllm: prompt p038 has no matching fp16 reference for model Qwen/Qwen2.5-1.5B-Instruct
 * model Qwen/Qwen2.5-1.5B-Instruct, setup control-cross-engine-vllm: prompt p040 has no matching fp16 reference for model Qwen/Qwen2.5-1.5B-Instruct
+
+## Teacher forced verification
+
+No teacher forced result is included in this file. When produced, its values come only from the recorded output rows and a reference model run. The result measures agreement with the reference argmax and the reference log probability of the recorded tokens. It does not prove model identity, serving intent, or that the reference model is correct.
+
+Limits include tokenizer differences, prompt formatting, output truncation, model version changes, and the trust placed in the reference model. A teacher forced score is not a universal threshold. It must be read with the recorded setup, noise controls, and skipped rows.
