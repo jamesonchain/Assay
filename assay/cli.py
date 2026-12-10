@@ -125,20 +125,35 @@ def evaluate_dataset(
         results, skipped = evaluate_files(records, noise_mode, noise_control or None)
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
+    typer.echo(
+        "Model | Setup | Control type | Detection rate | False positive rate | "
+        "Prompts needed | Sample size | Status"
+    )
     for _key, values in results.items():
         typer.echo(
-            f"{values['row_type']}\tmodel={values['model']}\tsetup={values['setup_label']} "
-            f"control_type={values['control_type']} sample_size={values['sample_size']} "
-            f"detection_rate={values['detection_rate']} "
-            f"false_positive_rate={values['false_positive_rate']} "
-            f"prompts_needed={values['prompts_needed']} status={values['status']}"
+            f"{values['model']} | {values['setup_label']} | {values['control_type']} | "
+            f"{values['detection_rate']} | {values['false_positive_rate']} | "
+            f"{values['prompts_needed']} | {values['sample_size']} | {values['status']}"
         )
+        if values["status"] != "ready":
+            typer.echo(
+                f"inconclusive: {values['model']} {values['setup_label']}: "
+                f"{values['status_reason']}"
+            )
     for reason in skipped:
         typer.echo(f"skipped: {reason}")
     if not results and not skipped:
         typer.echo("skipped: no rows were found in the input files")
     write_benchmarks(
-        benchmarks, results, dataset_label, dataset_version, date.today().isoformat(), noise_mode
+        benchmarks,
+        results,
+        dataset_label,
+        dataset_version,
+        date.today().isoformat(),
+        noise_mode,
+        [str(path) for path in paths],
+        len(records),
+        skipped,
     )
 
 

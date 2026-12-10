@@ -1,6 +1,6 @@
 # Record ground truth data
 
-The repository does not contain a real ground truth dataset. The fixture data in tests is synthetic. The notebook below creates real rows only when you run it on a real GPU.
+The repository can contain recorded ground truth files. Test fixture data is synthetic. A notebook output is recorded only after it finishes on a real GPU and the file is reviewed.
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/jamesonchain/assay/blob/main/notebooks/record_groundtruth.ipynb)
 
@@ -45,4 +45,17 @@ The extra notebook records a separate file named `qwen-extra-colab.jsonl`. It do
 5. It records fp16 and 4bit Transformers runs for TinyLlama/TinyLlama-1.1B-Chat-v1.0. This is an open model and does not need a gated login.
 6. The output is validated, summarized, and downloaded. Review the GPU, engine, model, setup labels, timestamps, and row counts.
 7. If the run completed on a real GPU, put the downloaded file in `data/groundtruth/` as `qwen-extra-colab.jsonl`. Do not edit the existing Qwen file or invent rows.
-8. Run `assay validate-data data/groundtruth/qwen-extra-colab.jsonl`. Evaluate the vLLM label as a cross-engine control and the Transformers repeat labels as same-engine controls. The extra 8 bit and TinyLlama rows are separate model or setup records, not proof about the Qwen swap result.
+8. Run `assay validate-data data/groundtruth/qwen-extra-colab.jsonl`.
+
+9. Evaluate both recorded files together. The evaluator groups rows by model. It uses each model's fp16 Transformers rows as its reference. It matches only equal model names and equal prompt IDs. It prints every skipped row and the reason when a prompt ID has no matching reference.
+
+```sh
+assay evaluate \
+  data/groundtruth/qwen-colab.jsonl \
+  data/groundtruth/qwen-extra-colab.jsonl \
+  --dataset-label real-colab \
+  --dataset-version 2 \
+  --noise-mode same-hardware
+```
+
+The table includes the model, setup, control type, sample size, detection rate, false positive rate, prompts needed, and status. The vLLM row is reported as a cross engine control. The repeat batch run is reported as a batch size control. A model without a matching noise control is marked inconclusive. Do not edit recorded rows to make prompt IDs match.

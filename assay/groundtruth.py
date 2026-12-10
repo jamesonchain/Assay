@@ -281,6 +281,11 @@ def _evaluate_model(
             "prompts_needed": float(needed) if needed is not None else None,
             "sample_size": len(matches),
             "status": "ready" if noise_percent is not None else "inconclusive",
+            "status_reason": (
+                "measured noise controls used"
+                if noise_percent is not None
+                else f"no {noise_mode} noise control for model {model}"
+            ),
         }
 
     all_control_rows = [row for row in rows if _is_control(row, reference_engines)]
@@ -310,6 +315,11 @@ def _evaluate_model(
             "prompts_needed": None,
             "sample_size": len(matches),
             "status": "ready" if noise_percent is not None else "inconclusive",
+            "status_reason": (
+                "measured noise controls used"
+                if noise_percent is not None
+                else f"no {noise_mode} noise control for model {model}"
+            ),
         }
     if not results and not skipped:
         skipped.append(f"model {model}: no evaluable rows")
@@ -345,6 +355,9 @@ def write_benchmarks(
     dataset_version: str,
     date: str,
     noise_mode: str,
+    input_files: list[str] | None = None,
+    row_count: int | None = None,
+    skipped: list[str] | None = None,
 ) -> None:
     lines = [
         "# Benchmarks",
@@ -353,6 +366,8 @@ def write_benchmarks(
         f"Dataset version: {dataset_version}",
         f"Date: {date}",
         f"Noise mode: {noise_mode}",
+        *([f"Input files: {', '.join(input_files)}"] if input_files else []),
+        *([f"Rows: {row_count}"] if row_count is not None else []),
         "",
     ]
     if not results:
@@ -375,4 +390,7 @@ def write_benchmarks(
                 f"{values['prompts_needed']} | "
                 f"{values['status']} |"
             )
+    if skipped:
+        lines.extend(["", "## Skipped rows"])
+        lines.extend(f"* {reason}" for reason in skipped)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
