@@ -22,6 +22,7 @@ CONTROL_LABELS = {
     "same-hardware": "control_same_hardware",
     "different-engine": "control_different_engine",
 }
+Result = dict[str, float | int | None | str]
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -157,6 +158,186 @@ def evaluate(
     return results
 
 
+def _reference_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        row
+        for row in rows
+        if str(row["setup_label"]) == "reference"
+        or (
+            str(row["engine_name"]) == "transformers"
+            and (str(row["setup_label"]) == "fp16" or str(row["setup_label"]).endswith("-fp16"))
+        )
+    ]
+
+
+def _control_kind(
+    row: dict[str, Any], reference_engines: set[str], reference_batch_sizes: set[int]
+) -> str:
+    label = str(row["setup_label"])
+    engine = str(row["engine_name"])
+    if engine not in reference_engines:
+        return f"cross engine {engine}"
+    if "batch" in label or int(row["batch_size"]) not in reference_batch_sizes:
+        return "batch size"
+    return "same engine"
+
+
+def _is_control(row: dict[str, Any], reference_engines: set[str]) -> bool:
+    label = str(row["setup_label"]).lower()
+    return (
+        label in {"control_same_hardware", "control_different_engine"}
+        or label.startswith("fp16-repeat")
+        or "control" in label
+        or str(row["engine_name"]) not in reference_engines
+        and "fp16" in label
+    )
+
+
+def _evaluate_model(
+    model: str,
+    rows: list[dict[str, Any]],
+    noise_mode: str,
+    noise_controls: list[str] | None,
+) -> tuple[dict[str, Result], list[str]]:
+    references = _reference_rows(rows)
+    if not references:
+        return {}, [f"no fp16 reference for model {model}"]
+
+    reference = {str(row["prompt_id"]): str(row["output_text"]) for row in references}
+    reference_engines = {str(row["engine_name"]) for row in references}
+    reference_batch_sizes = {int(row["batch_size"]) for row in references}
+    controls = [row for row in rows if _is_control(row, reference_engines)]
+    if noise_controls is not None:
+        controls = [row for row in controls if str(row["setup_label"]) in noise_controls]
+    elif noise_mode == "different-engine":
+        controls = [row for row in controls if str(row["engine_name"]) not in reference_engines]
+    else:
+        controls = [row for row in controls if str(row["engine_name"]) in reference_engines]
+
+    control_matches = [
+        _match_percent(reference[str(row["prompt_id"])], str(row["output_text"]))
+        for row in controls
+        if str(row["prompt_id"]) in reference
+    ]
+    noise_percent = sum(control_matches) / len(control_matches) if control_matches else None
+    control_labels = {str(row["setup_label"]) for row in controls}
+    results: dict[str, Result] = {}
+    skipped: list[str] = []
+
+    for row in rows:
+        label = str(row["setup_label"])
+        if label in control_labels:
+            continue
+        if row in references:
+            continue
+        if _is_control(row, reference_engines):
+            matched = str(row["prompt_id"]) in reference
+            if not matched:
+                skipped.append(
+                    f"model {model}, setup {label}: prompt {row['prompt_id']} "
+                    f"has no matching fp16 reference for model {model}"
+                )
+            continue
+        candidate_rows = [candidate for candidate in rows if str(candidate["setup_label"]) == label]
+        matches = [
+            _match_percent(reference[str(candidate["prompt_id"])], str(candidate["output_text"]))
+            for candidate in candidate_rows
+            if str(candidate["prompt_id"]) in reference
+        ]
+        if not matches:
+            skipped.append(
+                f"model {model}, setup {label}: no matching prompt ids with fp16 reference"
+            )
+            continue
+        detected = (
+            sum(value < noise_percent - 10 for value in matches) / len(matches)
+            if noise_percent is not None
+            else None
+        )
+        needed = (
+            _first_confident_prompt(
+                reference,
+                [
+                    candidate
+                    for candidate in candidate_rows
+                    if str(candidate["prompt_id"]) in reference
+                ],
+                noise_percent,
+            )
+            if noise_percent is not None
+            else None
+        )
+        results[label] = {
+            "model": model,
+            "setup_label": label,
+            "row_type": "swap",
+            "control_type": "not applicable",
+            "detection_rate": detected,
+            "false_positive_rate": (
+                sum(value < noise_percent - 10 for value in control_matches) / len(control_matches)
+                if noise_percent is not None and control_matches
+                else None
+            ),
+            "prompts_needed": float(needed) if needed is not None else None,
+            "sample_size": len(matches),
+            "status": "ready" if noise_percent is not None else "inconclusive",
+        }
+
+    all_control_rows = [row for row in rows if _is_control(row, reference_engines)]
+    for label in sorted({str(row["setup_label"]) for row in all_control_rows}):
+        label_rows = [row for row in all_control_rows if str(row["setup_label"]) == label]
+        matches = [
+            _match_percent(reference[str(row["prompt_id"])], str(row["output_text"]))
+            for row in label_rows
+            if str(row["prompt_id"]) in reference
+        ]
+        if not matches:
+            skipped.append(
+                f"model {model}, control {label}: no matching prompt ids with fp16 reference"
+            )
+            continue
+        results[f"control:{label}"] = {
+            "model": model,
+            "setup_label": label,
+            "row_type": "control",
+            "control_type": _control_kind(label_rows[0], reference_engines, reference_batch_sizes),
+            "detection_rate": None,
+            "false_positive_rate": (
+                sum(value < noise_percent - 10 for value in matches) / len(matches)
+                if noise_percent is not None
+                else None
+            ),
+            "prompts_needed": None,
+            "sample_size": len(matches),
+            "status": "ready" if noise_percent is not None else "inconclusive",
+        }
+    if not results and not skipped:
+        skipped.append(f"model {model}: no evaluable rows")
+    return results, skipped
+
+
+def evaluate_files(
+    records: list[dict[str, Any]],
+    noise_mode: str = "same-hardware",
+    noise_controls: list[str] | None = None,
+) -> tuple[dict[str, Result], list[str]]:
+    if noise_mode not in CONTROL_LABELS:
+        raise ValueError("noise_mode must be 'same-hardware' or 'different-engine'")
+    errors = validate_records(records)
+    if errors:
+        raise ValueError("invalid ground truth data: " + "; ".join(errors))
+    by_model: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in records:
+        by_model[str(row["model"])].append(row)
+    results: dict[str, Result] = {}
+    skipped: list[str] = []
+    for model, rows in sorted(by_model.items()):
+        model_results, model_skipped = _evaluate_model(model, rows, noise_mode, noise_controls)
+        results.update({f"{model}:{key}": value for key, value in model_results.items()})
+        skipped.extend(model_skipped)
+    return results, skipped
+
+
 def write_benchmarks(
     path: Path,
     results: dict[str, dict[str, float | None | str]],
@@ -179,14 +360,17 @@ def write_benchmarks(
     else:
         lines.extend(
             [
-                "| Type | Setup label | Control kind | Detection rate | False positive rate | "
+                "| Type | Model | Setup label | Control type | Detection rate | "
+                "False positive rate | "
                 "Prompts needed | Status |",
-                "| --- | --- | --- | ---: | ---: | ---: | --- |",
+                "| --- | --- | --- | --- | ---: | ---: | ---: | --- |",
             ]
         )
         for label, values in results.items():
             lines.append(
-                f"| {values['row_type']} | {label} | {values['control_kind']} | "
+                f"| {values['row_type']} | {values.get('model', '')} | "
+                f"{values.get('setup_label', label)} | "
+                f"{values.get('control_type', values.get('control_kind', ''))} | "
                 f"{values['detection_rate']} | {values['false_positive_rate']} | "
                 f"{values['prompts_needed']} | "
                 f"{values['status']} |"

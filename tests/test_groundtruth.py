@@ -3,7 +3,13 @@ from pathlib import Path
 from typer.testing import CliRunner
 
 from assay.cli import app
-from assay.groundtruth import evaluate, read_jsonl, validate_records, write_benchmarks
+from assay.groundtruth import (
+    evaluate,
+    evaluate_files,
+    read_jsonl,
+    validate_records,
+    write_benchmarks,
+)
 
 FIXTURE = Path("data/groundtruth/synthetic_fixture.jsonl")
 
@@ -92,3 +98,51 @@ def test_benchmarks_writer_is_explicit(tmp_path: Path) -> None:
     path = tmp_path / "BENCHMARKS.md"
     write_benchmarks(path, {}, "synthetic", "1", "2026-12-04", "same-hardware")
     assert "No evaluable rows" in path.read_text(encoding="utf-8")
+
+
+def test_multi_file_evaluation_groups_two_models() -> None:
+    rows = read_jsonl(FIXTURE)
+    second_model = [{**row, "model": "synthetic/second"} for row in rows]
+
+    results, skipped = evaluate_files(rows + second_model)
+
+    assert skipped == []
+    assert results["synthetic/model:4bit"]["model"] == "synthetic/model"
+    assert results["synthetic/second:4bit"]["model"] == "synthetic/second"
+
+
+def test_multi_file_evaluation_uses_reference_from_second_file() -> None:
+    rows = read_jsonl(FIXTURE)
+    candidates = [row for row in rows if row["setup_label"] != "reference"]
+    references = [row for row in rows if row["setup_label"] == "reference"]
+
+    results, skipped = evaluate_files(candidates + references)
+
+    assert skipped == []
+    assert results["synthetic/model:4bit"]["status"] == "ready"
+
+
+def test_multi_file_evaluation_reports_missing_reference() -> None:
+    rows = [row for row in read_jsonl(FIXTURE) if row["setup_label"] != "reference"]
+
+    results, skipped = evaluate_files(rows)
+
+    assert results == {}
+    assert skipped == ["no fp16 reference for model synthetic/model"]
+
+
+def test_multi_file_evaluation_reports_cross_engine_control() -> None:
+    rows = read_jsonl(FIXTURE)
+    rows = [
+        {**row, "setup_label": "control-cross-engine-vllm", "engine_name": "vllm"}
+        if row["setup_label"] == "control_different_engine"
+        else row
+        for row in rows
+    ]
+
+    results, skipped = evaluate_files(rows)
+
+    assert skipped == []
+    control = results["synthetic/model:control:control-cross-engine-vllm"]
+    assert control["control_type"] == "cross engine vllm"
+    assert control["sample_size"] == 4

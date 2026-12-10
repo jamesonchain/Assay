@@ -10,7 +10,7 @@ import typer
 from .audit import execute_audit
 from .config import ConfigError, get_provider, load_provider_configs
 from .demo import run_demo
-from .groundtruth import evaluate, read_jsonl, validate_records, write_benchmarks
+from .groundtruth import evaluate_files, read_jsonl, validate_records, write_benchmarks
 from .models import RequestSettings
 from .prompts import sample_prompts
 from .providers import OpenAICompatibleClient
@@ -110,7 +110,7 @@ def run_scheduled(
 
 @app.command("evaluate")
 def evaluate_dataset(
-    path: Path = typer.Argument(..., help="Ground truth JSONL file"),  # noqa: B008
+    paths: list[Path] = typer.Argument(..., help="One or more ground truth JSONL files"),  # noqa: B008
     noise_mode: str = typer.Option("same-hardware", help="same-hardware or different-engine"),
     noise_control: list[str] = typer.Option(  # noqa: B008
         [], "--noise-control", help="Setup label to use as a noise control. Repeat this option."
@@ -119,18 +119,24 @@ def evaluate_dataset(
     dataset_version: str = typer.Option("unversioned"),
     benchmarks: Path = typer.Option(Path("BENCHMARKS.md"), "--benchmarks"),  # noqa: B008
 ) -> None:
-    """Evaluate a labeled ground truth JSONL file."""
+    """Evaluate one or more labeled ground truth JSONL files by model."""
     try:
-        results = evaluate(read_jsonl(path), noise_mode, noise_control or None)
+        records = [row for path in paths for row in read_jsonl(path)]
+        results, skipped = evaluate_files(records, noise_mode, noise_control or None)
     except (OSError, ValueError) as exc:
         raise typer.BadParameter(str(exc)) from exc
-    for label, values in results.items():
+    for _key, values in results.items():
         typer.echo(
-            f"{values['row_type']}\t{label}\tcontrol_kind={values['control_kind']} "
+            f"{values['row_type']}\tmodel={values['model']}\tsetup={values['setup_label']} "
+            f"control_type={values['control_type']} sample_size={values['sample_size']} "
             f"detection_rate={values['detection_rate']} "
             f"false_positive_rate={values['false_positive_rate']} "
             f"prompts_needed={values['prompts_needed']} status={values['status']}"
         )
+    for reason in skipped:
+        typer.echo(f"skipped: {reason}")
+    if not results and not skipped:
+        typer.echo("skipped: no rows were found in the input files")
     write_benchmarks(
         benchmarks, results, dataset_label, dataset_version, date.today().isoformat(), noise_mode
     )
