@@ -145,7 +145,7 @@ def test_multi_file_evaluation_reports_cross_engine_control() -> None:
 
     assert skipped == []
     control = results["synthetic/model:control:control-cross-engine-vllm"]
-    assert control["control_type"] == "cross engine vllm"
+    assert control["control_type"] == "cross engine vLLM"
     assert control["sample_size"] == 4
 
 

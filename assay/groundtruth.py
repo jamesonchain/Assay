@@ -176,7 +176,8 @@ def _control_kind(
     label = str(row["setup_label"])
     engine = str(row["engine_name"])
     if engine not in reference_engines:
-        return f"cross engine {engine}"
+        display_engine = "vLLM" if engine.lower() == "vllm" else engine
+        return f"cross engine {display_engine}"
     if "batch" in label or int(row["batch_size"]) not in reference_batch_sizes:
         return "batch size"
     return "same engine"
