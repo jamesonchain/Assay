@@ -154,7 +154,9 @@ def test_evaluate_cli_never_silently_skips_missing_reference(tmp_path: Path) -> 
     rows = [row for row in read_jsonl(FIXTURE) if row["setup_label"] != "reference"]
     path.write_text("\n".join(json.dumps(row) for row in rows) + "\n")
 
-    result = CliRunner().invoke(app, ["evaluate", str(path)])
+    result = CliRunner().invoke(
+        app, ["evaluate", str(path), "--benchmarks", str(tmp_path / "BENCHMARKS.md")]
+    )
 
     assert result.exit_code == 0
     assert "skipped: no fp16 reference for model synthetic/model" in result.stdout

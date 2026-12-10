@@ -10,6 +10,8 @@ For each pair, Assay measures exact match, the first differing token or characte
 
 The same prompts can be run more than once against the same endpoint. This is the noise baseline. A second control endpoint can also be used when it serves the same claimed model. This matters because different hardware and serving engines can produce small differences without a model swap.
 
+For a same hardware evaluation, swap row false positive rates use the same engine and batch size control rows selected by the evaluator. A cross engine control is reported in its own control row. It is not included in the swap row false positive rate unless the command explicitly selects it as a noise control.
+
 ## Statistics
 
 Assay resamples prompt level results with replacement. It compares the observed identical percentage with the baseline distribution and reports an effect size and a 95 percent bootstrap interval. The confidence value is a compact measure of separation used by the verdict rule. It is not the probability that a provider is honest, and it is not proof of model identity.

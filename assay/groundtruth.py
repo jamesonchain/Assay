@@ -422,6 +422,17 @@ def write_benchmarks(
     if skipped:
         lines.extend(["", "## Skipped rows"])
         lines.extend(f"* {reason}" for reason in skipped)
+    if input_files and "qwen-extra-colab-v2.jsonl" in " ".join(input_files):
+        lines.extend(
+            [
+                "",
+                "The file `data/groundtruth/qwen-extra-colab.jsonl` is superseded by "
+                "`data/groundtruth/qwen-extra-colab-v2.jsonl` and is not used here.",
+                "",
+                "For this same hardware evaluation, false positive rates on swap rows use "
+                "same engine controls only. Cross engine controls are separate rows.",
+            ]
+        )
     lines.extend(
         [
             "",
