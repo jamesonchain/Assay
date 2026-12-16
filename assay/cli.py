@@ -7,6 +7,7 @@ from pathlib import Path
 
 import httpx
 import typer
+import uvicorn
 
 from .audit import execute_audit
 from .config import ConfigError, get_provider, load_provider_configs
@@ -19,7 +20,7 @@ from .groundtruth import (
     validate_records,
     write_benchmarks,
 )
-from .mock_server import create_mock_app
+from .mock_server import create_mock_app, create_mock_provider_app
 from .models import ProviderConfig, RequestSettings
 from .prompts import sample_prompts
 from .providers import OpenAICompatibleClient
@@ -28,6 +29,12 @@ from .store import AuditStore
 from .verify import verify_files
 
 app = typer.Typer(no_args_is_help=True)
+
+
+@app.command("mock-provider")
+def mock_provider(port: int = typer.Option(9100, min=1, max=65535)) -> None:
+    """Run a local OpenAI-compatible synthetic mock provider."""
+    uvicorn.run(create_mock_provider_app(), host="127.0.0.1", port=port)
 
 
 @app.command()

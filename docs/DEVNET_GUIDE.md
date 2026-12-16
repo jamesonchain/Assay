@@ -1,91 +1,69 @@
-# Devnet guide
+# Devnet gateway demo
 
-This guide covers the Assay attestation demo. It does not claim that the attestation verifies model execution. It records the result measured by the Assay operator.
+This four-terminal demo routes a paid request to a local synthetic mock provider using the synthetic audit in `scoreboard.json`. It does not use a real inference provider or prove model execution. Payments use Solana Devnet USDC and are real Devnet transactions.
 
-The `assay demo-scoreboard` demo attestation is for a mock provider, not a real provider.
-
-The demo uses Solana Devnet. It has not been run by this repository's CI. A demo key is disposable and is never production custody. The attestation and payment commands are optional. They need a funded Devnet key, a scoreboard, and network access.
-
-## Prepare a key
-
-Install the Solana CLI, then create a disposable key outside the repository.
+Use a disposable, funded Devnet key. Never use a production key. From the repository root, install the project and create a disposable key if you do not already have one:
 
 ```sh
+python3 -m pip install -e .
+npm install
+npm run build
 solana-keygen new --no-bip39-passphrase --outfile "$HOME/.config/solana/assay-devnet.json"
 solana config set --url devnet
-solana address -k "$HOME/.config/solana/assay-devnet.json"
 solana airdrop 1 "$(solana address -k "$HOME/.config/solana/assay-devnet.json")"
 ```
 
-Set the key path and the scoreboard path.
+The key-generation command is only needed once. Create the demo gateway config:
+
+```sh
+cp gateway.demo.yaml.example gateway.demo.yaml
+```
+
+## Terminal 1: set up the recipient and synthetic scoreboard
 
 ```sh
 export ASSAY_SOLANA_NETWORK=devnet
 export ASSAY_SOLANA_RPC_URL=https://api.devnet.solana.com
 export ASSAY_SOLANA_KEYPAIR="$HOME/.config/solana/assay-devnet.json"
-export ASSAY_SCOREBOARD=scoreboard.json
-```
-
-The scoreboard must contain at least one audit row. It can be produced by `assay run-scheduled`. Old rows without `audit_id_hash` remain usable because the publisher recomputes the hash.
-
-## Create the credential and schema
-
-```sh
-npm install
-npm run build
-export ASSAY_ATTEST_STATE=.assay-attest.json
-node attest/dist/src/cli.js create-credential assay-auditor
-export ASSAY_SAS_CREDENTIAL=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(".assay-attest.json")).credential)')
-node attest/dist/src/cli.js create-schema assay-audit-v1
-export ASSAY_SAS_SCHEMA=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(".assay-attest.json")).schema)')
-```
-
-## Publish and verify
-
-Set the provider id to one row in the scoreboard.
-
-```sh
-export ASSAY_PROVIDER_ID=provider
-export ASSAY_ATTESTATION=$(node attest/dist/src/cli.js publish --scoreboard "$ASSAY_SCOREBOARD")
-node attest/dist/src/cli.js verify --scoreboard "$ASSAY_SCOREBOARD"
-```
-
-The published data is signed by the Assay operator key. It is not a Solana proof that a model ran. It is a public record of an Assay measurement.
-
-## Mainnet warning
-
-Mainnet is disabled by default. Do not set `ASSAY_ALLOW_MAINNET=1` unless you have reviewed the transaction, payer, expiry, and key custody. The demo key setup is not production custody.
-
-Official references: [Solana Attestations](https://solana.com/docs/tools/attestations), [Create Schema](https://solana.com/docs/tools/attestations/instructions/create-schema), and [Create Attestation](https://solana.com/docs/tools/attestations/instructions/create-attestation).
-
-## Start the paid gateway
-
-Copy the example gateway config. Set `pay_to` to the public address of the disposable Devnet wallet. Keep `enabled: false` until the provider routing works.
-
-```sh
-cp gateway.yaml.example gateway.yaml
-export ASSAY_GATEWAY_CONFIG=gateway.yaml
-```
-
-Create the recipient token account with the idempotent setup command. This sends a Devnet transaction and is not run by CI.
-
-```sh
 export ASSAY_GATEWAY_PAY_TO="$(solana address -k "$ASSAY_SOLANA_KEYPAIR")"
+export ASSAY_SCOREBOARD=scoreboard.json
+assay demo-scoreboard --scoreboard "$ASSAY_SCOREBOARD"
 npm run devnet:recipient-ata
 ```
 
-Set `payment.enabled` to `true`, set the same public address in `gateway.yaml`, and start the gateway.
+The scoreboard row is explicitly labeled as a synthetic mock provider. ATA setup creates the recipient's Devnet USDC account if it does not exist.
+
+## Terminal 2: start the gateway
+
+Use the same Devnet wallet address printed by `solana address` in Terminal 1.
 
 ```sh
-npm run build
+export ASSAY_GATEWAY_CONFIG=gateway.demo.yaml
+export ASSAY_SOLANA_KEYPAIR="$HOME/.config/solana/assay-devnet.json"
+export ASSAY_GATEWAY_PAY_TO="$(solana address -k "$ASSAY_SOLANA_KEYPAIR")"
 npm run start --workspace @assay/gateway
 ```
 
-In another terminal, set the disposable private key in base58 form and run the paying example.
+The gateway resolves its config and scoreboard paths relative to the directory where `npm` was invoked.
+
+## Terminal 3: start the synthetic mock provider
 
 ```sh
-export ASSAY_DISPOSABLE_DEVNET_PRIVATE_KEY=the_external_base58_key
+assay mock-provider --port 9100
+```
+
+It exposes `/v1/models` and `/v1/chat/completions` on localhost, including streaming responses. It always identifies its fixed reply as a synthetic mock provider.
+
+## Terminal 4: send a paid request
+
+Load the disposable Devnet key's base58 value securely; do not put it in a source file or commit it.
+
+```sh
+read -s -p "Disposable Devnet private key: " ASSAY_DISPOSABLE_DEVNET_PRIVATE_KEY
+export ASSAY_DISPOSABLE_DEVNET_PRIVATE_KEY
+export ASSAY_GATEWAY_URL=http://127.0.0.1:8787
+export ASSAY_DEMO_MODEL=synthetic-mock
 npx tsx examples/paying_client.ts
 ```
 
-The example accepts only the configured Devnet network and USDC mint and has a spending cap. A payment goes to the gateway operator. It does not verify model execution. Read the attestation with `npx assay-attest verify --scoreboard "$ASSAY_SCOREBOARD"`.
+The client has a spending cap and prints the gateway response with the settlement transaction signature. The payment goes to the configured Devnet recipient. Do not set `ASSAY_ALLOW_MAINNET=1`; mainnet is disabled by default.
