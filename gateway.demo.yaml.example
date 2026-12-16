@@ -1,0 +1,22 @@
+scoreboard: scoreboard.json
+port: 8787
+request_timeout_ms: 30000
+circuit_failures: 3
+circuit_cooldown_ms: 30000
+routing:
+  mode: require-consistent
+  max_audit_age_seconds: 86400
+providers:
+  - id: demo-mock-provider
+    base_url: http://127.0.0.1:9100/v1
+    models:
+      - synthetic-mock
+    assay_provider_id: demo-mock-provider
+    priority: 10
+payment:
+  enabled: true
+  price_usd: "$0.001"
+  network: solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1
+  asset: 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU
+  pay_to: "${ASSAY_GATEWAY_PAY_TO}"
+  facilitator_url: https://x402.org/facilitator

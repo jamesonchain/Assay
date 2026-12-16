@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
+import { resolveInvocationPath } from "./paths.js";
 import type { GatewayConfig, PaymentConfig, ProviderConfig } from "./types.js";
 
 function requiredString(value: unknown, name: string): string {
@@ -60,12 +61,16 @@ export function parseConfig(raw: unknown): GatewayConfig {
     const enabled = value.enabled ?? false;
     if (typeof enabled !== "boolean") throw new Error("payment.enabled must be boolean");
     if (enabled) {
+      const payTo =
+        value.pay_to === "${ASSAY_GATEWAY_PAY_TO}"
+          ? process.env.ASSAY_GATEWAY_PAY_TO
+          : value.pay_to;
       paymentConfig = {
         enabled,
         priceUsd: requiredString(value.price_usd, "payment.price_usd"),
         network: requiredString(value.network, "payment.network"),
         asset: requiredString(value.asset, "payment.asset"),
-        payTo: requiredString(value.pay_to, "payment.pay_to"),
+        payTo: requiredString(payTo, "payment.pay_to"),
         facilitatorUrl: requiredString(value.facilitator_url, "payment.facilitator_url"),
       };
     }
@@ -84,5 +89,6 @@ export function parseConfig(raw: unknown): GatewayConfig {
 }
 
 export async function loadConfig(path: string): Promise<GatewayConfig> {
-  return parseConfig(parse(await readFile(path, "utf8")));
+  const config = parseConfig(parse(await readFile(path, "utf8")));
+  return { ...config, scoreboard: resolveInvocationPath(config.scoreboard) };
 }
