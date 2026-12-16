@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
+import httpx
 import typer
 
 from .audit import execute_audit
@@ -18,7 +19,8 @@ from .groundtruth import (
     validate_records,
     write_benchmarks,
 )
-from .models import RequestSettings
+from .mock_server import create_mock_app
+from .models import ProviderConfig, RequestSettings
 from .prompts import sample_prompts
 from .providers import OpenAICompatibleClient
 from .scoreboard import write_scoreboard
@@ -47,6 +49,58 @@ def sample(count: int = typer.Option(5), seed: int = typer.Option(0)) -> None:
     """Print a reproducible prompt sample."""
     for prompt in sample_prompts(count, seed):
         typer.echo(prompt.model_dump_json())
+
+
+@app.command("demo-scoreboard")
+def demo_scoreboard(
+    scoreboard: Path = typer.Option(Path("scoreboard.json"), "--scoreboard"),  # noqa: B008
+    prompts: int = typer.Option(8, min=1),
+    seed: int = typer.Option(0),
+) -> None:
+    """Audit the local synthetic mock provider and write a demo scoreboard."""
+    reference = ProviderConfig(
+        name="reference", base_url="http://reference.local", model="synthetic-mock"
+    )
+    provider = ProviderConfig(
+        name="demo-mock-provider",
+        base_url="http://demo-mock-provider.local",
+        model="synthetic-mock",
+    )
+    reference_http = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_mock_app()), base_url=reference.base_url
+    )
+    provider_http = httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_mock_app()), base_url=provider.base_url
+    )
+
+    async def run() -> object:
+        async with (
+            reference_http,
+            provider_http,
+            OpenAICompatibleClient(reference, reference_http) as reference_client,
+            OpenAICompatibleClient(provider, provider_http) as provider_client,
+        ):
+            return await execute_audit(
+                reference_client,
+                provider_client,
+                sample_prompts(prompts, seed),
+                RequestSettings(),
+                baseline_runs=3,
+                seed=seed,
+            )
+
+    execution = asyncio.run(run())
+    timestamp = datetime.now(UTC).isoformat()
+    row = {
+        "provider": provider.name,
+        "provider_type": "synthetic mock provider",
+        "model": provider.model,
+        "timestamp": timestamp,
+        "audit_timestamp": timestamp,
+        **execution.result.model_dump(),
+    }
+    write_scoreboard(scoreboard, [row])
+    typer.echo(f"wrote synthetic mock provider audit to {scoreboard}")
 
 
 def _run_one(

@@ -1,11 +1,29 @@
+import json
 from pathlib import Path
 
 from typer.testing import CliRunner
 
 from assay.cli import app
+from assay.scoreboard import audit_id_hash
 
 runner = CliRunner()
 ROOT = Path(__file__).parent.parent
+
+
+def test_demo_scoreboard_writes_synthetic_mock_audit(tmp_path: Path) -> None:
+    scoreboard = tmp_path / "scoreboard.json"
+
+    result = runner.invoke(app, ["demo-scoreboard", "--scoreboard", str(scoreboard)])
+
+    assert result.exit_code == 0, result.stdout
+    rows = json.loads(scoreboard.read_text(encoding="utf-8"))
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["provider"] == "demo-mock-provider"
+    assert row["provider_type"] == "synthetic mock provider"
+    assert row["verdict"] == "consistent"
+    assert row["timestamp"]
+    assert row["audit_id_hash"] == audit_id_hash(row)
 
 
 def test_demo_runs_on_real_data() -> None:

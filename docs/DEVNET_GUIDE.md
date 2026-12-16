@@ -2,6 +2,8 @@
 
 This guide covers the Assay attestation demo. It does not claim that the attestation verifies model execution. It records the result measured by the Assay operator.
 
+The `assay demo-scoreboard` demo attestation is for a mock provider, not a real provider.
+
 The demo uses Solana Devnet. It has not been run by this repository's CI. A demo key is disposable and is never production custody. The attestation and payment commands are optional. They need a funded Devnet key, a scoreboard, and network access.
 
 ## Prepare a key
@@ -87,4 +89,3 @@ npx tsx examples/paying_client.ts
 ```
 
 The example accepts only the configured Devnet network and USDC mint and has a spending cap. A payment goes to the gateway operator. It does not verify model execution. Read the attestation with `npx assay-attest verify --scoreboard "$ASSAY_SCOREBOARD"`.
-
