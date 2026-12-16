@@ -59,7 +59,9 @@ It exposes `/v1/models` and `/v1/chat/completions` on localhost, including strea
 Load the disposable Devnet key's base58 value securely; do not put it in a source file or commit it.
 
 ```sh
-read -s -p "Disposable Devnet private key: " ASSAY_DISPOSABLE_DEVNET_PRIVATE_KEY
+printf "Disposable Devnet private key: "
+read -s ASSAY_DISPOSABLE_DEVNET_PRIVATE_KEY
+printf "\n"
 export ASSAY_DISPOSABLE_DEVNET_PRIVATE_KEY
 export ASSAY_GATEWAY_URL=http://127.0.0.1:8787
 export ASSAY_DEMO_MODEL=synthetic-mock
